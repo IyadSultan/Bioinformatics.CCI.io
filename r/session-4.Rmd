@@ -1,0 +1,353 @@
+---
+title: "Session 4 — Cancer genomics, protein structure and AI models"
+subtitle: "MSc Cancer Care Informatics · Bioinformatics in R"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+<!--
+How to use this notebook
+1. Run `Rscript r/data_s4.R` once from the repo root (downloads ~3 MB into data/s4/).
+2. For each block: read the prompt, type it into your AI assistant, PREDICT what the
+   code will print, run it, then VERIFY with the check described in the comment.
+3. Chunks marked eval=FALSE need a personal API key or a GPU; they are instructor demos.
+-->
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 8, fig.height = 5)
+```
+
+```{r packages}
+library(maftools)    # MAF files: summaries, oncoplots, TMB, survival
+library(httr2)       # talk to web APIs (cBioPortal, AlphaFold DB)
+library(jsonlite)
+library(bio3d)       # read protein structures
+library(NGLVieweR)   # 3D viewer (htmlwidget)
+library(AlphaMissenseR)
+library(dplyr)
+library(ggplot2)
+ua <- "CCI-bioinformatics-course"  # AlphaFold DB file server rejects the default httr2 user agent
+```
+
+# Block 1 (15–55 min) — maftools on TCGA-LAML, cBioPortal, COSMIC
+
+<!-- Prompt 1:
+"With the Bioconductor package maftools, read the example MAF tcga_laml.maf.gz and the
+clinical file tcga_laml_annot.tsv that ship with the package (use system.file). Print the
+MAF summary, draw plotmafSummary and an oncoplot of the top 15 genes."
+Check: getSampleSummary() row count = number of samples in the oncoplot header. -->
+
+```{r b1-read}
+laml_maf  <- system.file("extdata", "tcga_laml.maf.gz",   package = "maftools")
+laml_clin <- system.file("extdata", "tcga_laml_annot.tsv", package = "maftools")
+laml <- read.maf(maf = laml_maf, clinicalData = laml_clin, verbose = FALSE)
+laml
+head(getGeneSummary(laml), 10)
+```
+
+```{r b1-summary, fig.height=6}
+plotmafSummary(maf = laml, rmOutlier = TRUE, addStat = "median", dashboard = TRUE)
+```
+
+```{r b1-oncoplot, fig.height=7}
+oncoplot(maf = laml, top = 15)
+```
+
+<!-- Prompt 2:
+"Using maftools, compute tumour mutational burden per sample for `laml` with tmb()
+(capture size 50 Mb), then compare the cohort with the 33 TCGA cohorts using tcgaCompare().
+Report the median mutations per Mb and how many samples reach 10 mut/Mb."
+Check: total / 50 by hand for one sample must equal total_perMB. -->
+
+```{r b1-tmb}
+laml_tmb <- tmb(maf = laml, captureSize = 50, logScale = TRUE)
+summary(laml_tmb$total_perMB)
+sum(laml_tmb$total_perMB >= 10)          # TMB-high cut-off (FDA 2020, solid tumours)
+# Hand check for the sample with the most mutations
+top <- laml_tmb[which.max(laml_tmb$total), ]
+c(total = top$total, by_hand = top$total / 50, maftools = top$total_perMB)
+```
+
+```{r b1-tcga, fig.height=5}
+laml_cmp <- tcgaCompare(maf = laml, cohortName = "Example-LAML",
+                        capture_size = 50, logscale = TRUE)
+```
+
+<!-- Prompt 3:
+"With maftools, run somaticInteractions() on `laml` for the top 25 genes and list the
+significant co-occurring and mutually exclusive pairs. Then use mafSurvival() to draw a
+Kaplan-Meier curve for DNMT3A-mutant vs wild-type, using the clinical columns
+days_to_last_followup and Overall_Survival_Status."
+Check: run getClinicalData(laml) and confirm those column names exist. -->
+
+```{r b1-interact, fig.height=7}
+laml_si <- somaticInteractions(maf = laml, top = 25, pvalue = c(0.05, 0.1))
+head(laml_si[order(laml_si$pValue), c("gene1", "gene2", "pValue", "oddsRatio", "Event")], 8)
+```
+
+```{r b1-survival}
+names(getClinicalData(laml))
+mafSurvival(maf = laml, genes = "DNMT3A", time = "days_to_last_followup",
+            Status = "Overall_Survival_Status", isTCGA = TRUE)
+```
+
+<!-- Prompt 4:
+"Using httr2, query the public cBioPortal REST API (https://www.cbioportal.org/api) for
+FLT3 (Entrez 2322) mutations in molecular profile laml_tcga_mutations, sample list
+laml_tcga_all, projection SUMMARY. Return a data frame with sampleId, proteinChange and
+mutationType, and count mutated samples."
+Check: compare the count with getGeneSummary(laml) for FLT3 and with the cBioPortal web page. -->
+
+```{r b1-cbioportal}
+cbio <- request("https://www.cbioportal.org/api") |>
+  req_url_path_append("molecular-profiles", "laml_tcga_mutations", "mutations") |>
+  req_url_query(sampleListId = "laml_tcga_all", entrezGeneId = 2322,
+                projection = "SUMMARY") |>
+  req_headers(Accept = "application/json") |>
+  req_user_agent(ua) |>
+  req_perform() |>
+  resp_body_json(simplifyVector = TRUE)
+flt3_cbio <- cbio[, c("sampleId", "proteinChange", "mutationType")]
+head(flt3_cbio)
+table(flt3_cbio$mutationType)
+c(cbioportal_samples = n_distinct(flt3_cbio$sampleId),
+  maftools_samples   = getGeneSummary(laml)[Hugo_Symbol == "FLT3", AlteredSamples])
+```
+
+# Block 2 (60–90 min) — AlphaFold DB from R: BRAF and V600
+
+<!-- Prompt 5:
+"Using httr2, call the AlphaFold DB API https://alphafold.ebi.ac.uk/api/prediction/P15056
+(BRAF), parse the JSON and print every field name. Then download the PDB model using the
+URL given in the JSON, read it with bio3d, and extract per-residue pLDDT from the
+B-factor column of the C-alpha atoms."
+Check: the share of residues with pLDDT < 50 must equal fractionPlddtVeryLow in the JSON. -->
+
+```{r b2-api}
+afdb <- request("https://alphafold.ebi.ac.uk/api/prediction/P15056") |>
+  req_user_agent(ua) |>
+  req_perform() |>
+  resp_body_json()
+braf <- afdb[[1]]           # the API returns a list with one entry per model
+names(braf)
+braf[c("modelEntityId", "latestVersion", "sequenceStart", "sequenceEnd",
+       "globalMetricValue", "pdbUrl", "paeDocUrl")]
+```
+
+```{r b2-trap}
+# The API-rename trap. Old snippets (and many LLM answers) use the left column.
+renames <- tibble::tribble(
+  ~old_name,             ~new_name,
+  "entryId",             "modelEntityId",
+  "uniprotStart",        "sequenceStart",
+  "uniprotEnd",          "sequenceEnd",
+  "uniprotSequence",     "sequence",
+  "isReviewed",          "isUniProtReviewed",
+  "isReferenceProteome", "isUniProtReferenceProteome",
+  "paeImageUrl",         "(removed; use paeDocUrl)")
+renames$old_present_today <- renames$old_name %in% names(braf)
+renames$new_present_today <- renames$new_name %in% names(braf)
+renames
+
+# The second trap: a hard-coded file version. LLMs usually write _v4.
+v4 <- request("https://alphafold.ebi.ac.uk/files/AF-P15056-F1-model_v4.pdb") |>
+  req_user_agent(ua) |> req_error(is_error = \(resp) FALSE) |> req_perform()
+c(v4_status = resp_status(v4), version_in_json = braf$latestVersion)
+```
+
+```{r b2-plddt}
+pdb_file <- "data/s4/braf_afdb.pdb"   # = braf$pdbUrl, cached by data_s4.R
+if (!file.exists(pdb_file))
+  request(braf$pdbUrl) |> req_user_agent(ua) |> req_perform(path = pdb_file)
+braf_pdb <- read.pdb(pdb_file)
+ca <- braf_pdb$atom[braf_pdb$atom$elety == "CA", ]
+plddt <- data.frame(resno = ca$resno, aa = ca$resid, plddt = ca$b)
+nrow(plddt)                                      # should be 766
+plddt[plddt$resno %in% c(464, 469, 594, 600, 601), ]
+
+# Verify against the API summary fields
+c(very_low_from_pdb = round(mean(plddt$plddt < 50), 3),
+  very_low_from_api = braf$fractionPlddtVeryLow,
+  mean_from_pdb     = round(mean(plddt$plddt), 2),
+  global_from_api   = braf$globalMetricValue)
+```
+
+```{r b2-plddt-plot}
+ggplot(plddt, aes(resno, plddt)) +
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = 90, ymax = 100, fill = "#0053D6", alpha = .15) +
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = 70, ymax = 90,  fill = "#65CBF3", alpha = .15) +
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = 50, ymax = 70,  fill = "#FFDB13", alpha = .15) +
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = 0,  ymax = 50,  fill = "#FF7D45", alpha = .15) +
+  geom_line() +
+  geom_vline(xintercept = 600, colour = "red", linetype = 2) +
+  annotate("text", x = 600, y = 102, label = "V600", colour = "red") +
+  annotate("segment", x = 457, xend = 717, y = 5, yend = 5, linewidth = 2, colour = "grey40") +
+  annotate("text", x = 587, y = 10, label = "kinase domain (457-717)", size = 3) +
+  labs(x = "BRAF residue", y = "pLDDT",
+       title = "AlphaFold model AF-P15056-F1 (v6): confidence per residue") +
+  theme_minimal()
+```
+
+<!-- Prompt 6:
+"Read the AlphaFold PAE JSON for BRAF (paeDocUrl in the API record) with jsonlite and draw
+the predicted aligned error matrix as a heatmap with ggplot2 geom_raster (0 = dark)."
+Check: the matrix must be 766 x 766; its maximum is max_predicted_aligned_error rounded down (the v6 file stores whole Å). -->
+
+```{r b2-pae, fig.width=6, fig.height=5.5}
+pae_file <- "data/s4/braf_pae.json"   # = braf$paeDocUrl
+if (!file.exists(pae_file))
+  request(braf$paeDocUrl) |> req_user_agent(ua) |> req_perform(path = pae_file)
+pae_json <- fromJSON(pae_file)
+pae <- pae_json$predicted_aligned_error[[1]]
+dim(pae); c(max_matrix = max(pae), max_field = pae_json$max_predicted_aligned_error)
+pae_long <- data.frame(scored = rep(seq_len(nrow(pae)), times = ncol(pae)),
+                       aligned = rep(seq_len(ncol(pae)), each = nrow(pae)),
+                       pae = as.vector(pae))
+ggplot(pae_long, aes(scored, aligned, fill = pae)) +
+  geom_raster() +
+  scale_fill_gradient(low = "#0B3D1E", high = "white", name = "PAE (Å)") +
+  scale_y_reverse() + coord_equal() +
+  labs(x = "Scored residue", y = "Aligned residue", title = "BRAF predicted aligned error") +
+  theme_minimal()
+```
+
+```{r b2-ngl}
+NGLVieweR(pdb_file) |>
+  stageParameters(backgroundColor = "white") |>
+  addRepresentation("cartoon", param = list(name = "plddt", colorScheme = "bfactor")) |>
+  addRepresentation("ball+stick", param = list(name = "V600", sele = "600",
+                                               colorValue = "red", colorScheme = "element")) |>
+  zoomMove(center = "600", zoom = "600", z_offSet = -20)
+```
+
+# Block 3 (100–125 min) — AlphaMissense on TP53
+
+<!-- Prompt 7:
+"Read the AlphaMissense per-protein table for TP53 (P04637) from data/s4/tp53_alphamissense.csv
+(columns protein_variant, am_pathogenicity, am_class), add uniprot_id, and use
+AlphaMissenseR::am_aa_pathogenicity() to get the mean score per residue. Plot mean score by
+residue with ggplot2 and mark residues 175, 245, 248, 273 and 282."
+Check: 19 possible substitutions per residue x 393 residues = 7467 rows. -->
+
+```{r b3-am}
+tp53_am <- readr::read_csv("data/s4/tp53_alphamissense.csv", show_col_types = FALSE) |>
+  mutate(uniprot_id = "P04637")
+nrow(tp53_am); 19 * 393
+count(tp53_am, am_class)
+hotspots <- c(175, 245, 248, 273, 282)
+
+# Silent-error trap: the AFDB file codes classes as LPath/LBen/Amb, but
+# am_aa_pathogenicity() expects likely_pathogenic/likely_benign/ambiguous.
+# With the raw codes it runs without warning and calls every residue "likely_benign".
+am_aa_pathogenicity(tp53_am) |> filter(aa_pos %in% hotspots) |>
+  select(aa_pos, aa_ref, aa_pathogenicity_mean, aa_pathogenicity_mode)
+
+# Fix: recode to the package vocabulary, then summarise
+tp53_res <- tp53_am |>
+  mutate(am_class = recode(am_class, LPath = "likely_pathogenic",
+                           LBen = "likely_benign", Amb = "ambiguous")) |>
+  am_aa_pathogenicity()
+tp53_res |> filter(aa_pos %in% hotspots) |>
+  select(aa_pos, aa_ref, aa_pathogenicity_mean, aa_pathogenicity_mode)
+```
+
+```{r b3-plot}
+ggplot(tp53_res, aes(aa_pos, aa_pathogenicity_mean)) +
+  annotate("rect", xmin = 94, xmax = 292, ymin = -Inf, ymax = Inf, fill = "grey90") +
+  annotate("text", x = 193, y = 1.04, label = "DNA-binding domain (94-292)", size = 3) +
+  geom_line(colour = "grey30") +
+  geom_hline(yintercept = c(0.34, 0.564), linetype = 3) +
+  geom_point(data = filter(tp53_res, aa_pos %in% hotspots), colour = "red", size = 2.5) +
+  geom_text(data = filter(tp53_res, aa_pos %in% hotspots),
+            aes(label = paste0(aa_ref, aa_pos)), vjust = -0.9, colour = "red", size = 3) +
+  labs(x = "TP53 residue", y = "Mean AlphaMissense score (19 substitutions)",
+       title = "TP53: AlphaMissense pathogenicity per residue") +
+  theme_minimal()
+```
+
+<!-- Prompt 8:
+"Join the TP53 ClinVar table data/s4/tp53_clinvar.csv (columns protein_variant like
+'P04637:R175H', AlphaMissense, label) to the AlphaMissense table by protein variant. Show a
+boxplot of score by ClinVar label and a 2x2 table of am_class (LPath vs LBen, drop Amb)
+against ClinVar label."
+Check: the AlphaMissense score in the ClinVar file must equal am_pathogenicity after the join. -->
+
+```{r b3-clinvar}
+tp53_cv <- read.csv("data/s4/tp53_clinvar.csv") |>
+  mutate(protein_variant = sub("^P04637:", "", protein_variant))
+cv_join <- inner_join(tp53_cv, tp53_am, by = "protein_variant")
+nrow(tp53_cv); nrow(cv_join)
+max(abs(cv_join$AlphaMissense - cv_join$am_pathogenicity))   # ~0 if the join is right
+with(filter(cv_join, am_class != "Amb"), table(AlphaMissense = am_class, ClinVar = label))
+cv_join |> filter(label == "pathogenic", am_class != "LPath") |>
+  select(protein_variant, am_pathogenicity, am_class)
+```
+
+```{r b3-box, fig.width=6, fig.height=4}
+ggplot(cv_join, aes(label, am_pathogenicity, fill = label)) +
+  geom_boxplot(outlier.shape = NA, alpha = .5) +
+  geom_jitter(width = .15, size = 1) +
+  geom_hline(yintercept = c(0.34, 0.564), linetype = 3) +
+  scale_fill_manual(values = c(benign = "#4575b4", pathogenic = "#d73027"), guide = "none") +
+  labs(x = "ClinVar label", y = "AlphaMissense score", title = "TP53 missense variants") +
+  theme_minimal()
+```
+
+```{r b3-full-route, eval=FALSE}
+# Full AlphaMissenseR route (not run in class): am_data("hg38") downloads 643 MB from
+# Zenodo and builds a DuckDB copy on first use. Same TP53 scores, plus genomic coordinates.
+am_available()
+tp53_hg38 <- am_data("hg38") |> filter(uniprot_id == "P04637") |> collect()
+db_disconnect_all()
+```
+
+# Block 4 (125–150 min) — Instructor demos: AlphaGenome, CellGemma, ESM / Evo 2
+
+```{r b4-reticulate, eval=FALSE}
+# Needs: Python 3.10+, reticulate, pip install alphagenome, and a free non-commercial key
+# from https://alphagenome.google/api stored in ~/.Renviron as ALPHAGENOME_API_KEY.
+# Never paste a key into a notebook. Never send patient-derived variants.
+library(reticulate)
+py_require("alphagenome")
+stopifnot(nzchar(Sys.getenv("ALPHAGENOME_API_KEY")))
+```
+
+```{python b4-alphagenome, eval=FALSE, python.reticulate=FALSE}
+# UNVERIFIED in this course build (no key used). Module path differs between releases:
+#   AlphaGenome 1 docs / K-Dense skill:  from alphagenome.models import dna_client
+#   AlphaGenome 2 docs (Nov 2026):       from alphagenome.models.v2 import dna_client  (+ condition=)
+import os
+from alphagenome.data import genome
+from alphagenome.models import dna_client
+
+model = dna_client.create(os.environ["ALPHAGENOME_API_KEY"])
+variant = genome.Variant(chromosome="chr22", position=36201698,
+                         reference_bases="A", alternate_bases="C")   # docs example variant
+interval = variant.reference_interval.resize(dna_client.SEQUENCE_LENGTH_1MB)
+out = model.predict_variant(interval=interval, variant=variant,
+                            requested_outputs=[dna_client.OutputType.RNA_SEQ],
+                            ontology_terms=["UBERON:0001157"])          # colon tissue (AG1 style)
+ref = out.reference.rna_seq.values
+alt = out.alternate.rna_seq.values
+print(ref.shape, float(abs(alt - ref).max()))
+```
+
+# Block 5 (150–170 min) — Agent vs human
+
+```{r b5-tally}
+# Fill this in during the demo: one row per problem found in the agent's output.
+agent_tally <- tibble::tribble(
+  ~task,            ~problem_type,         ~detail,                                   ~caught_by,
+  "AFDB download",  "wrong default",       "hard-coded _v4 URL (404)",                "running it",
+  "AFDB fields",    "stale API knowledge", "uses uniprotSequence instead of sequence", "names(braf)",
+  "AlphaGenome",    "version mismatch",    "models.dna_client vs models.v2",          "docs page")
+count(agent_tally, problem_type)
+```
+
+```{r session-info}
+sessionInfo()
+```

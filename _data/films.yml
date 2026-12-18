@@ -1,0 +1,91 @@
+# status: todo | ready. Ready films live at assets/films/<id>.mp4 with poster assets/posters/<id>.jpg
+- id: E1
+  title: "From DNA to data: the central dogma and why we sequence"
+  session: 1
+  status: ready
+  points: "DNA → RNA → protein; GRCh38 ≈ 3.1 Gb; ~19,400 protein-coding genes (GENCODE); exome ≈ 1.5%; sequencing cost fell faster than Moore's law after 2008"
+  watch: "Khan Academy — Central dogma (4:22)"
+  watch_url: https://www.youtube.com/watch?v=KIvBn6gfRgY
+- id: E2
+  title: "Biological databases: who holds what"
+  session: 1
+  status: ready
+  points: "NCBI (GenBank, RefSeq, dbSNP, ClinVar, GEO, SRA), Ensembl/GENCODE, UCSC, UniProt, PDB/AlphaFold DB, OMIM; stable IDs vs gene symbols"
+- id: E3
+  title: "Sequence alignment and BLAST"
+  session: 1
+  status: ready
+  points: "global vs local alignment, scoring matrices (BLOSUM62), gaps, percent identity, E-value"
+- id: E4
+  title: "Sequencing technologies: Illumina, Nanopore, PacBio"
+  session: 2
+  status: ready
+  points: "Illumina sequencing-by-synthesis with paired-end short reads; ONT long reads, ~Q26 raw with latest basecaller; PacBio HiFi; short reads for panels/exomes, long reads for SVs, phasing, methylation"
+  watch: "Illumina — SBS workflow (5:13)"
+  watch_url: https://www.youtube.com/watch?v=fCd6B5HRaZ8
+- id: E5
+  title: "FASTQ and the Phred score"
+  session: 2
+  status: ready
+  points: "4-line record (@id, sequence, +, quality); Q = −10·log10(P); Q20 = 1/100, Q30 = 1/1000; ASCII offset 33 ('I' = Q40)"
+- id: E6
+  title: "FASTQ quality control"
+  session: 2
+  status: ready
+  points: "FastQC modules: per-base quality, per-sequence GC, adapter content, duplication; when to trim; why warnings depend on the assay"
+- id: E7
+  title: "Inside a SAM/BAM file"
+  session: 2
+  status: ready
+  points: "header @HD @SQ @RG @PG; 11 mandatory fields; FLAG bits (99/147 = proper pair); CIGAR (M, I, D, S, N); MAPQ; BAM + .bai index; CRAM"
+- id: E8
+  title: "Reference genomes and coordinates"
+  session: 2
+  status: ready
+  points: "GRCh37 vs GRCh38 vs T2T-CHM13; BED 0-based half-open vs VCF/GTF/SAM 1-based; chr1 vs 1; liftOver caveats"
+- id: E16
+  title: "Navigating the UCSC Genome Browser"
+  session: 2
+  status: ready
+  points: "PMS2 on hg19 (chr7:6,010,556–6,048,680); RefSeq genes, ENCODE TF clusters, DNase, common dbSNP tracks; display modes (hide, dense, squish, pack, full); alternative haplotypes; Table Browser → BED export"
+- id: E9
+  title: "VCF and clinical variant interpretation"
+  session: 2
+  status: ready
+  points: "8 fixed columns, INFO/FORMAT/GT; germline vs somatic; ClinVar; ACMG/AMP classes; pharmacogenes (TPMT, NUDT15, DPYD)"
+- id: E10
+  title: "GWAS in five minutes"
+  session: 2
+  status: ready
+  points: "SNP, allele, genotype; case-control; Hardy-Weinberg; allelic vs trend test; 5×10⁻⁸; Manhattan and QQ plots; genomic inflation λ"
+- id: E11
+  title: "RNA-seq: from reads to differential expression"
+  session: 3
+  status: ready
+  points: "counts matrix; library size and composition normalisation; negative binomial; log2 fold change; BH-adjusted p (DESeq2 alpha default 0.1); volcano plot"
+  watch: "StatQuest — A gentle introduction to RNA-seq (18:25)"
+  watch_url: https://www.youtube.com/watch?v=tlf6wYJrwKY
+- id: E12
+  title: "Gene-set enrichment"
+  session: 3
+  status: ready
+  points: "over-representation (hypergeometric/Fisher) vs GSEA; GO/KEGG/Reactome; why the background set matters; multiple testing"
+  watch: "Biostatsquid — Pathway enrichment analysis (12:52)"
+  watch_url: https://www.youtube.com/watch?v=H1cUs6pql9s
+- id: E13
+  title: "DNA methylation"
+  session: 3
+  status: ready
+  points: "CpG; bisulfite converts unmethylated C → T; 450K/EPIC arrays; β vs M values; MGMT in glioblastoma; methylation-based CNS tumour classification"
+- id: E14
+  title: "Cancer genomics at a glance"
+  session: 4
+  status: ready
+  points: "driver vs passenger; oncogenes and tumour suppressors (two hits); TMB-high ≥10 mut/Mb (FDA 2020); COSMIC signatures (v3.6: 101 SBS); TCGA: 33 cancer types"
+  watch: "Khan Academy — Tumor suppressors (4:44)"
+  watch_url: https://www.youtube.com/watch?v=XhSsMjuzt9Y
+- id: E15
+  title: "Protein structure and AlphaFold"
+  session: 4
+  status: ready
+  points: "sequence → structure; pLDDT bands (>90, 70–90, 50–70, <50); PAE for domain placement; AlphaFold DB vs AlphaFold Server"

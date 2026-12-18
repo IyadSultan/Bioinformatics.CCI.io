@@ -1,0 +1,28 @@
+title: Bioinformatics.CCI.io
+description: >-
+  Hands-on introduction to bioinformatics in R and RStudio for the MSc in
+  Cancer Care Informatics (KHCC & University of Jordan). Four 3-hour sessions:
+  sequences, NGS files, GWAS, RNA-seq, methylation, cancer genomics, AlphaFold
+  and AI models — every exercise starts with a prompt and ends with a check.
+theme: minima
+lang: en
+author: Iyad Sultan
+header_pages: []
+show_excerpts: false
+baseurl: "/Bioinformatics.CCI.io"
+url: "https://iyadsultan.github.io"
+markdown: kramdown
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+plugins:
+  - jekyll-relative-links
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - README.md
+  - data/
+  - tools/
+  - films_src/
+  - vendor/
+  - node_modules/

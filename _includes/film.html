@@ -1,0 +1,9 @@
+{%- assign f = site.data.films | where: "id", include.id | first -%}
+<div class="bx-film" id="film-{{ f.id }}">
+  <div class="bx-film-head"><span class="pill film">Film {{ f.id }}</span> <strong>{{ f.title }}</strong> <span class="bx-dim">· ~5 min</span></div>
+  {%- if f.status == "ready" -%}
+  <video controls preload="none" poster="{{ "/assets/posters/" | append: f.id | append: ".jpg" | relative_url }}" src="{{ "/assets/films/" | append: f.id | append: ".mp4" | relative_url }}"></video>
+  {%- else -%}
+  <div class="bx-film-todo">In production. Key points: {{ f.points }}{% if f.watch %} · Meanwhile watch: <a href="{{ f.watch_url }}" target="_blank" rel="noopener">{{ f.watch }}</a>{% endif %}</div>
+  {%- endif -%}
+</div>

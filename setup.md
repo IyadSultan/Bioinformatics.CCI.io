@@ -1,0 +1,37 @@
+---
+layout: page
+title: "Setup — before Session 1"
+permalink: /setup/
+---
+Allow **45 minutes** the first time, on a good connection. Do it at least two days before Session 1 so we can fix problems by email.
+
+## 1. Install R and RStudio (10 min)
+1. Install **R 4.5 or newer** from [cran.r-project.org](https://cran.r-project.org).
+2. Install **RStudio Desktop** from [posit.co/download/rstudio-desktop](https://posit.co/download/rstudio-desktop/).
+3. Open RStudio and type `R.version.string` in the Console. You should see 4.5 or higher.
+
+No admin rights or a slow laptop? Use [Posit Cloud](https://posit.cloud) (free tier) — the course runs there, but Session 2 alignment and Session 3 methylation are slower.
+
+## 2. Install the course packages (15–40 min)
+Download [`install.R`]({{ "/r/install.R" | relative_url }}), open it in RStudio and click **Source**. When it ends with `All course packages installed.` you are done. If it lists missing packages, send the message to the instructor.
+
+## 3. Download the notebooks and data
+- Session notebooks: [Session 1]({{ "/r/session-1.Rmd" | relative_url }}) · [Session 2]({{ "/r/session-2.Rmd" | relative_url }}) · [Session 3]({{ "/r/session-3.Rmd" | relative_url }}) · [Session 4]({{ "/r/session-4.Rmd" | relative_url }})
+- Data scripts (run once, they cache files under `data/`): [S1]({{ "/r/data_s1.R" | relative_url }}) · [S2]({{ "/r/data_s2.R" | relative_url }}) · [S3]({{ "/r/data_s3.R" | relative_url }}) · [S4]({{ "/r/data_s4.R" | relative_url }})
+- Teaching cohort: [`hodgkin_synthetic.csv`]({{ "/assets/data/hodgkin_synthetic.csv" | relative_url }}) — 300 **synthetic** paediatric Hodgkin lymphoma patients with the same columns as the KHCC teaching file used in 2021. No real patient is in it.
+
+Make one folder (for example `Documents/bioinformatics`) with sub-folders `r/`, `data/` and `assets/data/`, and open it in RStudio as a project (File → New Project → Existing Directory).
+
+## 4. Choose an AI assistant
+Any of ChatGPT, Claude, Gemini or GitHub Copilot in RStudio works. Rules for this course:
+- Paste **prompts and code**, never patient data. The course data are public or synthetic.
+- Keep a **verification log** (a plain text file): for every prompt, what the AI got wrong and how you found out.
+- When the AI's code fails, paste the **error message** back with the line `Use only functions that exist in <package> version <x>; check the help page.`
+
+## 5. Check
+Run this in the Console. Every line should print `TRUE`.
+```r
+pk <- c("tidyverse","survival","Biostrings","ShortRead","Rsamtools","VariantAnnotation",
+        "snpStats","DESeq2","gprofiler2","minfi","maftools","bio3d","AlphaMissenseR")
+sapply(pk, requireNamespace, quietly = TRUE)
+```

@@ -1,0 +1,476 @@
+---
+title: "Session 1 — From patient data to sequences"
+subtitle: "Bioinformatics in R · MSc Cancer Care Informatics (KHCC & UoJ)"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+date: "`r Sys.Date()`"
+---
+
+<!--
+How to use this notebook
+1. Open the course folder as an RStudio project (the folder that contains assets/ and r/).
+2. Run  source("r/data_s1.R")  once. It downloads about 1 MB into data/s1/.
+3. Work block by block. Each block starts with the PROMPT you give your AI assistant.
+   Predict what the code will print, run it, then do the CHECK.
+4. Knit (Ctrl/Cmd + Shift + K) at the end. The HTML is your verification log.
+-->
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 7, fig.height = 4.5)
+```
+
+```{r packages}
+# pacman loads packages and installs any CRAN package that is missing
+if (!requireNamespace("pacman", quietly = TRUE)) install.packages("pacman")
+pacman::p_load(tidyverse, lubridate, gtsummary, gt, survival, survminer, finalfit, ggsci)
+theme_set(theme_classic())
+```
+
+# Block 1 · Welcome and setup check (0–10 min)
+
+```{r setup-check}
+R.version.string                        # expect R 4.4 or newer
+as.character(packageVersion("Biostrings")) # Bioconductor is installed if this prints a version
+file.exists("assets/data/hodgkin_synthetic.csv")  # TRUE = you are in the course folder
+file.exists("data/s1/sarscov2_NC_045512.2.fasta")  # TRUE = r/data_s1.R has run
+```
+
+# Block 4 · R basics and tidyverse on the Hodgkin cohort (25–55 min)
+
+## 4.1 R as a calculator, objects and vectors
+
+```{r r-basics}
+2 + 3; 2 ^ 3; sqrt(16); log(100, base = 10)
+round(2.364, 1)
+
+a <- 2              # "<-" assigns a value to a name
+b <- 3
+a == b              # == asks a question; = (or <-) assigns
+a != b
+
+x <- c(2, 23, 12)   # c() combines values into a vector
+x * 2               # R works on the whole vector at once
+x[2]                # square brackets pick elements (R counts from 1)
+seq(12, 60, by = 12)
+
+# ifelse(condition, value if TRUE, value if FALSE) works element by element
+ifelse(x > 10, "high", "low")
+```
+
+## 4.2 Import the cohort and look before you touch
+
+```{r import}
+# PROMPT: "Read assets/data/hodgkin_synthetic.csv into a data frame called ds and show its
+#          dimensions, column types and first rows. Then, using dplyr, keep patients
+#          younger than 10 years and count them."
+ds <- read.csv("assets/data/hodgkin_synthetic.csv")
+dim(ds)
+str(ds)
+head(ds, 3)
+```
+
+## 4.3 Subsetting: base R and dplyr
+
+```{r subset}
+ds[1:5, c("patage", "Gender", "weight")]     # rows 1-5, three columns
+ds[ds$BMT == 1, c("patage", "Gender", "Regimen")] |> head()
+
+# Challenge: patients younger than 10 years at diagnosis
+ds2 <- dplyr::filter(ds, patage < 10)
+nrow(ds2)
+```
+
+## 4.4 Factors, tables and percentages
+
+```{r factors}
+ds$Gender <- factor(ds$Gender, levels = c("M", "F"), labels = c("Male", "Female"))
+table(ds$Gender, useNA = "ifany")
+round(prop.table(table(ds$Gender)) * 100, 1)
+addmargins(table(ds$Gender, ds$RiskGroup))
+```
+
+## 4.5 Your own function: body surface area
+
+```{r bsa}
+# PROMPT: "Write an R function bsa_mosteller(weight_kg, height_cm) that returns body
+#          surface area in m2 with the Mosteller formula, and a second function
+#          bsa_weight(weight_kg) using the weight-only Costeff formula (4W + 7) / (W + 90).
+#          Apply the second one to ds$weight and summarise it. Then, using dplyr on ds,
+#          add age_group (<10 vs >=10 years) and for each RiskGroup report n, median age,
+#          mean BSA and the percentage with Event = 1."
+bsa_mosteller <- function(weight_kg, height_cm) {
+  sqrt(weight_kg * height_cm / 3600)
+}
+bsa_weight <- function(weight_kg) (4 * weight_kg + 7) / (weight_kg + 90)
+
+bsa_mosteller(40, 120)                         # one child: hand check sqrt(4800/3600) = 1.155
+bsa_mosteller(c(14, 16, 18), c(76, 82, 88))    # functions work on vectors too
+ds$bsa <- round(bsa_weight(ds$weight), 2)      # our CSV has weight but no height
+summary(ds$bsa)
+```
+
+## 4.6 apply, sapply, tapply
+
+```{r apply}
+m <- matrix(1:9, ncol = 3)
+apply(m, 1, sum)       # 1 = by row
+apply(m, 2, sum)       # 2 = by column
+sapply(ds, class)      # a data frame is a list of columns, so sapply loops over columns
+tapply(ds$patage, ds$Gender, median)
+```
+
+## 4.7 tidyverse: mutate, group_by, summarise
+
+```{r tidyverse}
+ds <- ds |>
+  dplyr::mutate(age_group = ifelse(patage < 10, "<10 y", ">=10 y"))
+
+ds |>
+  dplyr::group_by(RiskGroup) |>
+  dplyr::summarise(n = dplyr::n(),
+                   median_age = median(patage),
+                   mean_bsa = round(mean(bsa), 2),
+                   pct_event = round(100 * mean(Event), 1))
+```
+
+## 4.8 Merging two tables
+
+```{r merge}
+# A lookup table of (made-up) cure rates by risk group. VHR has no patients in ds.
+cure <- data.frame(RiskGroup = c("LR", "IR", "HR", "VHR"), cure = c(0.9, 0.8, 0.7, 0.5))
+
+nrow(ds)
+nrow(dplyr::left_join(ds, cure, by = "RiskGroup"))    # keeps every patient
+nrow(dplyr::inner_join(ds, cure, by = "RiskGroup"))   # only matched rows
+nrow(dplyr::right_join(ds, cure, by = "RiskGroup"))   # adds one empty VHR row
+nrow(merge(ds, cure, by = "RiskGroup"))               # base R merge() = inner join
+```
+
+## 4.9 ggplot2 basics
+
+```{r ggplot, fig.height = 3.5}
+# PROMPT: "With ggplot2, plot weight against age (patage) from ds, coloured by Gender, with
+#          a straight-line fit per gender, Lancet colours (ggsci) and axis labels with units.
+#          Then a stacked proportion bar chart of Regimen within RiskGroup."
+ggplot(ds, aes(x = patage, y = weight, colour = Gender)) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE) +
+  ggsci::scale_color_lancet() +
+  labs(x = "Age at diagnosis (years)", y = "Weight (kg)", colour = NULL)
+
+ggplot(ds, aes(x = RiskGroup, fill = Regimen)) +
+  geom_bar(position = "fill") +
+  ggsci::scale_fill_lancet() +
+  labs(x = "Risk group", y = "Proportion of patients")
+```
+
+## 4.10 R Markdown in one minute
+
+This file is R Markdown: text in markdown, code in chunks, and inline code such as
+"the cohort has `r nrow(ds)` patients". Knit it and the number is computed, not typed.
+Quarto (`.qmd`) uses the same idea with `#| echo: false` style chunk options.
+
+# Block 5 · Statistics and survival (55–90 min)
+
+## 5.1 Clean Stage: look at the mess first
+
+```{r stage-messy}
+table(ds$Stage)                       # "IV", "IV " and "IV  " look the same but are 3 levels
+unique(sprintf("[%s]", ds$Stage))     # brackets make trailing spaces visible
+```
+
+```{r stage-clean}
+# Trim spaces, then drop the "S" suffix (Ann Arbor S = spleen involved): IIIS -> III, IVS -> IV
+ds <- ds |>
+  dplyr::mutate(stage = trimws(Stage),
+                stage = sub("S$", "", stage),
+                stage = factor(stage, levels = c("I", "II", "III", "IV")))
+table(Before = trimws(ds$Stage), After = ds$stage)
+```
+
+## 5.2 Dates and survival times
+
+```{r surv-times}
+# Event = relapse, progression or death (event-free survival, EFS); Died = death (overall survival, OS)
+ds <- ds |>
+  dplyr::mutate(dx_date    = lubridate::mdy(DateOfDiagosis),
+                event_date = lubridate::mdy(dateOfEvent),
+                death_date = lubridate::mdy(dateOfDeath),
+                efs_months = as.numeric(event_date - dx_date) / 30.44,
+                os_months  = as.numeric(death_date - dx_date) / 30.44,
+                Bsymptoms  = factor(Bsymptoms, levels = 0:1, labels = c("No", "Yes")),
+                RiskGroup  = factor(RiskGroup, levels = c("LR", "IR", "HR")))
+summary(ds[, c("efs_months", "os_months")])
+table(EFS_event = ds$Event, OS_event = ds$Died)
+```
+
+## 5.3 Categorical tests: Fisher and chi-squared
+
+```{r fisher-chisq}
+# PROMPT: "In R, ds has Gender (factor), Event (0/1), stage (factor I-IV), patage and
+#          weight. Test Gender vs Event with Fisher's exact test and stage vs Event with a
+#          chi-squared test; compare patage between Event groups with a t-test and a Wilcoxon
+#          test with a boxplot; test the correlation of patage and weight and fit
+#          lm(weight ~ patage)."
+table(ds$Gender, ds$Event)
+fisher.test(ds$Gender, ds$Event)        # 2 x 2 table: exact test
+chisq.test(table(ds$stage, ds$Event))   # 4 x 2 table: chi-squared test
+```
+
+## 5.4 Two groups of numbers: t-test and Wilcoxon
+
+```{r t-wilcox, fig.height = 3}
+ggplot(ds, aes(x = factor(Event), y = patage)) +
+  geom_boxplot(outlier.shape = NA) + geom_jitter(width = 0.15, alpha = 0.4) +
+  labs(x = "Event (0 = no, 1 = yes)", y = "Age (years)")
+t.test(patage ~ Event, data = ds)        # assumes roughly normal data
+wilcox.test(patage ~ Event, data = ds)   # rank-based, no normality assumption
+```
+
+## 5.5 Correlation and linear regression
+
+```{r corr-lm}
+cor.test(ds$patage, ds$weight)                 # Pearson r
+fit_lm <- lm(weight ~ patage, data = ds)
+summary(fit_lm)$coefficients                   # slope = kg gained per year of age
+```
+
+## 5.6 Table 1 with gtsummary
+
+```{r table1}
+# PROMPT: "Using gtsummary, make Table 1 of ds by RiskGroup with patage, Gender, stage,
+#          Histology, Bsymptoms and Regimen; add p-values and bold labels."
+ds |>
+  dplyr::select(RiskGroup, patage, Gender, stage, Histology, Bsymptoms, Regimen) |>
+  gtsummary::tbl_summary(by = RiskGroup,
+                         label = list(patage ~ "Age (years)", stage ~ "Stage",
+                                      Bsymptoms ~ "B symptoms")) |>
+  gtsummary::add_p() |>
+  gtsummary::bold_labels()
+```
+
+## 5.7 Kaplan-Meier, log-rank and risk table
+
+```{r km, fig.height = 6}
+# PROMPT: "ds has efs_months, Event (0/1) and stage (I-IV factor). With survival and
+#          survminer, plot Kaplan-Meier event-free survival by stage with a risk table,
+#          log-rank p and Lancet colours, x-axis in months with breaks every 12. Under the
+#          plot, print EFS ± SE at 12, 36 and 60 months per stage. Then with finalfit, fit
+#          univariable and multivariable Cox models for Surv(efs_months, Event) with stage,
+#          patage, Gender, Bsymptoms and Regimen, show the table with gt::gt(), and test
+#          proportional hazards with cox.zph()."
+fit_km <- survfit(Surv(efs_months, Event) ~ stage, data = ds)
+survminer::ggsurvplot(fit_km, data = ds, pval = TRUE, risk.table = TRUE,
+                      palette = "lancet", break.time.by = 12, xlim = c(0, 120),
+                      xlab = "Months from diagnosis", ylab = "Event-free survival",
+                      legend.title = "Stage", legend.labs = levels(ds$stage),
+                      ggtheme = theme_classic(), risk.table.height = 0.28)
+```
+
+```{r km-table}
+# EFS estimate +/- standard error at 1, 3 and 5 years
+s <- summary(fit_km, times = c(12, 36, 60))
+data.frame(stage = s$strata, months = s$time, n_at_risk = s$n.risk,
+           EFS = round(s$surv, 3), SE = round(s$std.err, 3))
+survdiff(Surv(efs_months, Event) ~ stage, data = ds)   # log-rank test
+```
+
+```{r km-os}
+# Overall survival for the whole cohort
+fit_os <- survfit(Surv(os_months, Died) ~ 1, data = ds)
+summary(fit_os, times = c(12, 36, 60))[c("time", "n.risk", "surv", "std.err")] |> as.data.frame()
+```
+
+## 5.8 Cox regression: univariable, multivariable, proportional hazards
+
+```{r cox}
+explanatory <- c("stage", "patage", "Gender", "Bsymptoms", "Regimen")
+cox_tab <- ds |> finalfit::finalfit("Surv(efs_months, Event)", explanatory)
+gt::gt(cox_tab)
+```
+
+```{r cox-zph}
+fit_cox <- coxph(Surv(efs_months, Event) ~ stage + patage + Gender + Bsymptoms + Regimen, data = ds)
+cox.zph(fit_cox)    # p < 0.05 for a variable = its hazard ratio changes over time
+```
+
+## 5.9 The trap: an AI that never saw your data
+
+```{r trap-stage}
+# PROMPT (as usually written): "Data frame hl has os_months, os_event (0/1), stage (I–IV).
+#   With survival + survminer, plot KM curves by stage with risk table and log-rank p; then
+#   fit a Cox model with stage and age and test proportional hazards."
+# The AI's code uses hl, os_months, os_event: none exists here ("object 'hl' not found").
+# With the raw Stage column you get 8 curves instead of 4:
+names(survfit(Surv(efs_months, Event) ~ Stage, data = ds)$strata)
+```
+
+# Block 7 · biomaRt: Ensembl IDs and genes on chromosome 20 (105–125 min)
+
+```{r biomart-connect}
+# PROMPT: "With biomaRt, connect to the Ensembl human genes mart and convert these
+#          Ensembl gene IDs to HGNC symbol, Entrez ID, chromosome, band, start, end,
+#          description, transcript count: ENSG00000122512, ENSG00000076242, ENSG00000119684,
+#          ENSG00000064933. If Ensembl is unreachable, read data/s1/biomart_mmr.rds instead."
+library(biomaRt)
+# Ensembl can be slow; if it fails we read the answer cached by r/data_s1.R
+ensembl <- tryCatch(useEnsembl(biomart = "genes", dataset = "hsapiens_gene_ensembl"),
+                    error = function(e) NULL)
+live <- !is.null(ensembl)
+live
+if (live) listEnsembl()[1, ]   # record the Ensembl release you queried
+```
+
+```{r biomart-mmr}
+mmr_ids <- c("ENSG00000122512", "ENSG00000076242", "ENSG00000119684", "ENSG00000064933")
+mmr <- if (live) {
+  getBM(filters = "ensembl_gene_id",
+        attributes = c("ensembl_gene_id", "entrezgene_id", "hgnc_symbol", "description",
+                       "chromosome_name", "band", "start_position", "end_position",
+                       "transcript_count"),
+        values = mmr_ids, mart = ensembl)
+} else readRDS("data/s1/biomart_mmr.rds")
+mmr[, c("ensembl_gene_id", "hgnc_symbol", "chromosome_name", "band", "transcript_count")]
+```
+
+```{r biomart-find}
+# Which attribute names exist? Search instead of guessing.
+if (live) head(searchAttributes(ensembl, pattern = "hgnc"), 4)
+```
+
+```{r biomart-chr20}
+# PROMPT (challenge): "With biomaRt, list all genes on human chromosome 20 with gene_biotype,
+#          start and end. Report the number of genes, the number of protein-coding genes,
+#          and the mean and median gene length in bp."
+chr20 <- if (live) {
+  getBM(filters = "chromosome_name",
+        attributes = c("ensembl_gene_id", "hgnc_symbol", "gene_biotype",
+                       "start_position", "end_position"),
+        values = "20", mart = ensembl)
+} else readRDS("data/s1/biomart_chr20.rds")
+chr20$length <- chr20$end_position - chr20$start_position + 1
+nrow(chr20)                                           # all genes (any biotype)
+sum(chr20$gene_biotype == "protein_coding")           # protein-coding genes only
+round(mean(chr20$length))                             # mean length, bp
+round(median(chr20$length))                           # median is much smaller: long genes skew the mean
+head(sort(table(chr20$gene_biotype), decreasing = TRUE), 5)
+```
+
+# Block 9 · Biostrings: genomes, proteins, alignment (130–165 min)
+
+## 9.1 SARS-CoV-2 reference genome
+
+```{r sars-load}
+# PROMPT: "With Biostrings, read data/s1/sarscov2_NC_045512.2.fasta into a DNAStringSet
+#          and report its length, A/C/G/T counts, GC content, the 16 dinucleotide counts
+#          and the 5 most frequent trinucleotides. Show the reverse complement of the first
+#          30 bases, palindromes with arm length >= 8, and translate the spike gene
+#          (positions 21563-25384)."
+library(Biostrings)
+sars <- readDNAStringSet("data/s1/sarscov2_NC_045512.2.fasta")
+sars
+width(sars)
+alphabetFrequency(sars)[, c("A", "C", "G", "T", "N")]
+letterFrequency(sars, "GC", as.prob = TRUE)
+dinucleotideFrequency(sars)
+head(sort(trinucleotideFrequency(sars)[1, ], decreasing = TRUE), 5)
+```
+
+```{r sars-ops}
+g <- sars[[1]]                     # one DNAString
+subseq(g, 1, 30)
+reverseComplement(subseq(g, 1, 30))
+pal <- findPalindromes(g, min.armlength = 8)
+length(pal); head(pal, 3)
+vcountPattern("ACAG", sars)        # counts a motif (overlapping matches)
+```
+
+```{r spike}
+# The spike gene (S) is at 21563-25384 in NC_045512.2. Translate it.
+spike_dna <- subseq(g, 21563, 25384)
+spike <- translate(spike_dna)
+length(spike)                      # 1274 = 1273 amino acids + stop (*)
+subseq(spike, 1, 20)               # starts MFVFLVLLPLVSSQ...
+subseq(spike, 614, 614)            # D614 (the D614G variant site)
+```
+
+## 9.2 TP53: human versus mouse
+
+```{r tp53-load}
+hs <- readAAStringSet("data/s1/tp53_human_P04637.fasta")[[1]]
+mm <- readAAStringSet("data/s1/tp53_mouse_P02340.fasta")[[1]]
+c(human = length(hs), mouse = length(mm))
+subseq(hs, 175, 175)               # R175, a TP53 hotspot
+```
+
+```{r tp53-align}
+# PROMPT: "With Biostrings and pwalign, globally align human (data/s1/tp53_human_P04637.fasta)
+#          and mouse (data/s1/tp53_mouse_P02340.fasta) TP53 protein sequences using BLOSUM62
+#          (gap opening 10, extension 0.5) and report the score and percent identity, and
+#          print the alignment."
+aln <- pwalign::pairwiseAlignment(hs, mm, substitutionMatrix = "BLOSUM62",
+                                  gapOpening = 10, gapExtension = 0.5, type = "global")
+pwalign::score(aln)
+pwalign::pid(aln, type = "PID1")   # identical positions / aligned positions incl. gaps
+pwalign::pid(aln, type = "PID3")   # identical positions / length of the shorter sequence
+pwalign::writePairwiseAlignments(aln, block.width = 60) |> capture.output() |> head(22) |> cat(sep = "\n")
+```
+
+## 9.3 k-mer search with stringr
+
+```{r kmers}
+# PROMPT: "With stringr, for kmers <- c("AAACGGTT","CCGGAATT","CCGGTTAA","ACTACGGT",
+#          "ACGGTTACC") show which contain "AA", how many times, and replace AA or GG with NN.
+#          Then count "TTT" in the SARS-CoV-2 genome with stringr::str_count and with
+#          Biostrings::countPattern and explain any difference."
+library(stringr)
+kmers <- c("AAACGGTT", "CCGGAATT", "CCGGTTAA", "ACTACGGT", "ACGGTTACC")
+str_detect(kmers, "AA")
+str_subset(kmers, "AA")
+str_count(kmers, "AA")
+str_replace_all(kmers, "AA|GG", "NN")
+
+# On the real genome: stringr and Biostrings disagree for repeats. Why?
+sars_chr <- as.character(g)
+c(stringr = str_count(sars_chr, "TTT"), Biostrings = countPattern("TTT", g))
+```
+
+## 9.4 Multiple alignment and a tree of TP53 orthologs
+
+```{r msa-tree, fig.height = 4}
+# PROMPT: "Read data/s1/tp53_orthologs.fasta as an AAStringSet, align it with msa
+#          (ClustalOmega), convert the alignment to ape AAbin with msaConvert, compute a
+#          protein distance matrix with ape::dist.aa and draw a neighbour-joining tree
+#          rooted on zebrafish."
+library(msa)
+orth <- readAAStringSet("data/s1/tp53_orthologs.fasta")
+width(orth)
+msa_aln <- msa(orth, method = "ClustalOmega")
+aa <- msaConvert(msa_aln, type = "ape::AAbin")
+d <- ape::dist.aa(aa, pairwise.deletion = TRUE, scaled = TRUE)   # proportion of differing residues
+round(as.matrix(d)["human_P04637", ], 2)
+tree <- ape::nj(d)
+plot(ape::root(tree, outgroup = "zebrafish_P79734", resolve.root = TRUE), cex = 0.9)
+```
+
+# Block 10 · Genomic data ethics (165–175 min)
+
+No code. Read the page section, then answer in two lines: which column in today's CSV
+would be a direct identifier in a real KHCC extract, and why a genome cannot be fully
+anonymised.
+
+# Block 11 · Verification log (175–180 min)
+
+| Block | What I asked the AI | What it got wrong | How I checked |
+|---|---|---|---|
+| 4 R basics | | | |
+| 5 Survival | | | |
+| 7 biomaRt | | | |
+| 9 Biostrings | | | |
+
+```{r session-info}
+sessionInfo()
+```

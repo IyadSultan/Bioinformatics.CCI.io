@@ -1,0 +1,16 @@
+_site/
+.jekyll-cache/
+.sass-cache/
+vendor/
+data/*
+!data/README.md
+r/*_files/
+r/*.html
+*.Rhistory
+.Rproj.user/
+.DS_Store
+films_src/**/node_modules/
+films_src/**/renders/
+films_src/
+.bundle/
+.playwright-mcp/

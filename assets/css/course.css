@@ -1,0 +1,46 @@
+:root { --teal:#0B6E69; --teal-l:#E6F3F2; --ink:#1F2A30; --dim:#5C6B73; --mag:#C2185B; --amber:#B26A00; --line:#D7E3E2; }
+body { color: var(--ink); }
+.wrapper { max-width: 1060px; }
+.site-header { border-top: 5px solid var(--teal); }
+.bx-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; padding:.4rem 0; }
+.bx-bar .site-title { display:flex; gap:.7rem; align-items:center; text-decoration:none; }
+.bx-mark { font-family: ui-monospace, Menlo, monospace; font-weight:800; letter-spacing:.08em; background:var(--teal); color:#fff; padding:.25rem .45rem; border-radius:6px; font-size:.9rem; }
+.bx-copy { display:flex; flex-direction:column; line-height:1.2; }
+.bx-name { font-weight:800; color:var(--teal); font-size:1.05rem; }
+.bx-meta { font-size:.75rem; color:var(--dim); font-weight:400; }
+.bx-nav a { margin-left:.9rem; font-size:.9rem; color:var(--ink); }
+.bx-nav a:hover { color:var(--teal); }
+.bx-footer p { font-size:.82rem; color:var(--dim); margin:.2rem 0; }
+.bx-phi { color: var(--mag) !important; }
+.bx-hero { text-align:center; padding:2.2rem 1rem 1.6rem; background:linear-gradient(180deg,var(--teal-l),#fff 80%); border-bottom:1px solid var(--line); margin-bottom:1.6rem; }
+.bx-hero .eyebrow { color:var(--mag); font-weight:700; letter-spacing:.08em; text-transform:uppercase; font-size:.78rem; }
+.bx-hero h1 { color:var(--teal); font-size:2.1rem; font-weight:800; margin:.3rem 0; }
+.bx-hero p { color:var(--dim); max-width:640px; margin:0 auto; }
+.bx-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:1rem; margin:1rem 0 2rem; }
+.bx-card { border:1px solid var(--line); border-radius:10px; padding:1rem; background:#fff; text-decoration:none !important; color:var(--ink) !important; display:block; }
+.bx-card:hover { border-color:var(--teal); box-shadow:0 2px 10px rgba(11,110,105,.12); }
+.bx-card .n { font-size:.75rem; font-weight:700; color:var(--mag); text-transform:uppercase; letter-spacing:.06em; }
+.bx-card h3 { margin:.25rem 0 .4rem; color:var(--teal); font-size:1.1rem; }
+.bx-card p { font-size:.86rem; color:var(--dim); margin:0; }
+.pill { display:inline-block; font-size:.72rem; font-weight:700; padding:.1rem .5rem; border-radius:999px; background:var(--teal-l); color:var(--teal); }
+.pill.film { background:#FCE4EC; color:var(--mag); }
+.pill.hands { background:var(--teal-l); color:var(--teal); }
+.pill.talk { background:#FFF3E0; color:var(--amber); }
+.bx-dim { color:var(--dim); font-size:.85rem; }
+.bx-block { border-left:4px solid var(--teal); padding:.2rem 0 .2rem 1rem; margin:2rem 0 1rem; }
+.bx-block .t { font-family:ui-monospace,Menlo,monospace; font-size:.8rem; color:var(--dim); }
+.bx-film { border:1px solid #F3C1D3; background:#FFF8FB; border-radius:10px; padding:.8rem 1rem; margin:1rem 0; }
+.bx-film video { width:100%; border-radius:8px; margin-top:.5rem; background:#000; }
+.bx-film-todo { font-size:.88rem; color:var(--dim); margin-top:.4rem; }
+.bx-prompt { border:1px solid var(--teal); border-radius:10px; background:var(--teal-l); padding:.6rem .9rem; margin:1rem 0; }
+.bx-prompt > p:first-child { font-weight:700; color:var(--teal); margin-bottom:.4rem; font-size:.88rem; }
+.bx-prompt pre { white-space:pre-wrap; background:#fff; border:1px solid var(--line); }
+.bx-check { border:1px solid #F0D9A8; background:#FFFBF2; border-radius:10px; padding:.6rem .9rem; margin:1rem 0; font-size:.93rem; }
+.bx-check > p:first-child::before { content:"✔ Check yourself — "; font-weight:700; color:var(--amber); }
+details { border:1px solid var(--line); border-radius:10px; padding:.5rem .9rem; margin:1rem 0; background:#FAFCFC; }
+details summary { cursor:pointer; font-weight:700; color:var(--teal); }
+.bx-copy-btn { position:absolute; right:.6rem; margin-top:.35rem; font-size:.72rem; border:1px solid var(--line); background:#fff; border-radius:6px; padding:.1rem .5rem; cursor:pointer; z-index:2; }
+table { font-size:.88rem; }
+table td:first-child { white-space:nowrap; font-family:ui-monospace,Menlo,monospace; }
+.bx-prompt pre, details pre { padding-top: 1.9rem !important; }
+.bx-copy-btn { right: 1.4rem; }
