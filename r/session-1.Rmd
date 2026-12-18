@@ -470,6 +470,107 @@ anonymised.
 | 5 Survival | | | |
 | 7 biomaRt | | | |
 | 9 Biostrings | | | |
+| Bonus assembly | | | |
+
+# Bonus · Assemble a genome from reads (take-home, about 30 min)
+
+```{r bonus-assembly}
+# PROMPT: "In R with Biostrings, take the phiX174 genome (pwalign::phiX174Phage, first
+# sequence). Simulate 100-bp reads at 20x coverage from both strands, with a fixed seed.
+# Then assemble them with a simple de Bruijn graph: count all k-mers (k = 31) in the reads
+# and their reverse complements, keep k-mers seen at least 3 times, join k-mers that overlap
+# by k-1 letters into contigs, and report the number of contigs, the longest contig and the
+# N50. Finally align the longest contig to the true genome with pwalign."
+library(Biostrings)
+library(pwalign)
+data(phiX174Phage, package = "pwalign")
+genome <- phiX174Phage[[1]]                      # 5,386 bp, circular, first DNA genome sequenced (1977)
+length(genome)
+
+# 1. Simulate a sequencing run: random start positions, half the reads from the other strand.
+simulate_reads <- function(genome, read_len = 100, coverage = 20, error_rate = 0, seed = 1) {
+  set.seed(seed)
+  n <- round(coverage * length(genome) / read_len)
+  circ <- xscat(genome, subseq(genome, 1, read_len - 1))   # wrap around the circle
+  starts <- sample(length(genome), n, replace = TRUE)
+  reads <- DNAStringSet(Views(circ, start = starts, width = read_len))
+  flip <- runif(n) < 0.5
+  reads[flip] <- reverseComplement(reads[flip])
+  if (error_rate > 0) {                                     # substitution errors
+    r <- as.character(reads)
+    for (i in seq_along(r)) {
+      pos <- which(runif(read_len) < error_rate)
+      for (p in pos) substr(r[i], p, p) <- sample(setdiff(c("A", "C", "G", "T"), substr(r[i], p, p)), 1)
+    }
+    reads <- DNAStringSet(r)
+  }
+  reads
+}
+reads <- simulate_reads(genome)
+length(reads); width(reads)[1]
+
+# 2. A tiny de Bruijn assembler: k-mers are the edges, joined where they overlap by k-1.
+assemble <- function(reads, k = 31, min_count = 3) {        # k must be odd
+  both <- as.character(c(reads, reverseComplement(reads)))   # we never know the strand
+  kmers <- unlist(lapply(both, function(r) substring(r, 1:(nchar(r) - k + 1), k:nchar(r))))
+  counts <- table(kmers)
+  solid <- names(counts)[counts >= min_count]                # drop rare (error) k-mers
+  rc <- setNames(as.character(reverseComplement(DNAStringSet(solid))), solid)
+  nxt <- split(solid, substr(solid, 1, k - 1))               # k-mers that start with a (k-1)-mer
+  prv <- split(solid, substr(solid, 2, k))                   # k-mers that end with a (k-1)-mer
+  out_deg <- function(x) length(nxt[[substr(x, 2, k)]])
+  in_deg  <- function(x) length(prv[[substr(x, 1, k - 1)]])
+  used <- setNames(rep(FALSE, length(solid)), solid)
+  mark <- function(x) used[c(x, rc[[x]])] <<- TRUE           # a k-mer and its other strand
+  walk <- function(start) {                                  # extend while the path is unbranched
+    path <- start; mark(start); cur <- start
+    while (out_deg(cur) == 1) {
+      cand <- nxt[[substr(cur, 2, k)]]
+      if (in_deg(cand) != 1) break
+      if (used[[cand]]) {                                    # back at the start: a circle
+        if (cand == start) attr(path, "circular") <- TRUE
+        break
+      }
+      path <- c(path, cand); mark(cand); cur <- cand
+    }
+    seq <- paste0(path[1], paste(substr(path[-1], k, k), collapse = ""))
+    if (isTRUE(attr(path, "circular"))) seq <- substr(seq, 1, nchar(seq) - (k - 1))  # drop the overlap
+    seq
+  }
+  is_start <- vapply(solid, function(x) {
+    p <- prv[[substr(x, 1, k - 1)]]
+    length(p) != 1 || out_deg(p) != 1
+  }, logical(1))
+  contigs <- character(0)
+  for (x in solid[is_start]) if (!used[[x]]) contigs <- c(contigs, walk(x))
+  for (x in solid) if (!used[[x]]) contigs <- c(contigs, walk(x))   # pure cycles (circular genome)
+  DNAStringSet(contigs)
+}
+n50 <- function(w) { w <- sort(w, decreasing = TRUE); w[which(cumsum(w) >= sum(w) / 2)[1]] }
+
+contigs <- assemble(reads, k = 31)
+c(contigs = length(contigs), longest = max(width(contigs)), N50 = n50(width(contigs)))
+
+# 3. Check against the truth. The genome is a circle, so the contig may start anywhere and
+#    may be the reverse strand: align to the genome written twice, on both strands.
+best <- contigs[which.max(width(contigs))][[1]]
+ref2 <- xscat(genome, genome)
+aln_f <- pairwiseAlignment(best, ref2, type = "global-local")
+aln_r <- pairwiseAlignment(reverseComplement(best), ref2, type = "global-local")
+aln <- if (score(aln_f) >= score(aln_r)) aln_f else aln_r
+c(contig_length = length(best), percent_identity = round(pid(aln), 2), mismatches = nmismatch(aln))
+
+# 4. Experiments: sequencing errors, and the size of k.
+reads_err <- simulate_reads(genome, error_rate = 0.01)
+sapply(c(keep_all = 1, min_3 = 3, min_5 = 5), function(m) {
+  ctg <- assemble(reads_err, k = 31, min_count = m)
+  c(contigs = length(ctg), longest = max(width(ctg)), N50 = n50(width(ctg)))
+})
+sapply(c(k9 = 9, k13 = 13, k21 = 21, k31 = 31), function(k) {
+  ctg <- assemble(reads, k = k)
+  c(contigs = length(ctg), longest = max(width(ctg)), N50 = n50(width(ctg)))
+})
+```
 
 ```{r session-info}
 sessionInfo()

@@ -20,6 +20,7 @@ Today you start from a table of patients and end with protein sequences. By the 
 | 130–165 | Biostrings: SARS-CoV-2 genome and TP53; frequencies, GC, palindromes, translate; `pwalign`; k-mers with stringr; MSA + tree | hands-on |
 | 165–175 | Genomic data ethics in 10 minutes | talk |
 | 175–180 | Verification log | |
+| Bonus | **Assemble a genome from reads**: simulate reads from phiX174, build a de Bruijn graph, measure N50, check against the truth (take-home, ~30 min) | hands-on |
 
 **Files for today:** the notebook [r/session-1.Rmd]({{ "/r/session-1.Rmd" | relative_url }}) and the data script [r/data_s1.R]({{ "/r/data_s1.R" | relative_url }}). Open the course folder as an RStudio project, run `source("r/data_s1.R")` once (about 1 MB into `data/s1/`), then work through the notebook. The cohort is `assets/data/hodgkin_synthetic.csv`: 300 **synthetic** paediatric Hodgkin lymphoma patients with the same columns as the 2021 KHCC teaching file. No row belongs to a real patient.
 
@@ -596,3 +597,139 @@ Answer in two lines in your notebook: which column of today's CSV would be most 
 4. AI code is a draft. Packages move (`pairwiseAlignment` → `pwalign`) and column names get invented; your check decides whether it is right.
 
 **Verification log.** Fill the table at the end of `r/session-1.Rmd`: for each hands-on block, the prompt you used, what the AI got wrong (invented column, wrong package, wrong test, silent row loss), and the check that caught it. Knit the notebook to HTML and upload it to the course page. A log with "nothing went wrong" in every row is less credible than one with two honest failures.
+
+<div class="bx-block" id="b1-bonus"><span class="t">Bonus · take-home, about 30 min</span> <span class="pill hands">Hands-on</span>
+<h2>Bonus: assemble a genome from reads</h2></div>
+
+A sequencer never reads a genome from end to end. It returns millions of short pieces (reads) from random places on both strands. When a reference genome exists, as for human, we **align** reads to it (Session 2). When none exists (a new virus, a new organism, or a tumour region rearranged beyond recognition), we have to **assemble**: put the pieces back together using only their overlaps.
+
+We do it here on **phiX174**, a virus of bacteria with a 5,386-base circular DNA genome. It was the first DNA genome ever sequenced (Sanger, 1977), and Illumina still adds phiX DNA to sequencing runs as a quality control. Because we know the true sequence, we can check every step.
+
+**How a de Bruijn assembler works.** Cut every read into overlapping words of length *k* (k-mers). Two k-mers are joined if the last k−1 letters of one equal the first k−1 letters of the next. Where the path has no forks, the joined k-mers spell one continuous sequence, a **contig**. Three things break contigs:
+
+- **Sequencing errors** create k-mers that exist in one read only. We drop k-mers seen fewer than 3 times.
+- **Repeats** longer than k create forks: the graph cannot tell which copy leads where. A larger k resolves more repeats, but each k-mer then needs a longer error-free stretch of read.
+- **Gaps in coverage** leave no k-mers to join.
+
+**N50** summarises an assembly: sort contigs from longest to shortest and add their lengths; N50 is the length of the contig at which you pass half the total. Higher is better, but N50 says nothing about whether the contigs are *correct*. Only a comparison with a known sequence, or with independent data, does that.
+
+Real assemblers (SPAdes for bacteria and viruses, Flye or hifiasm for long reads) run on the command line, not in R, and handle far more: paired reads, uneven coverage, both alleles of a diploid genome. The toy assembler below is about 40 lines so you can read every step.
+
+<div class="bx-prompt" markdown="1">
+Prompt
+```text
+In R with Biostrings, take the phiX174 genome (pwalign::phiX174Phage, first sequence). Simulate 100-bp reads at 20x coverage from both strands, with a fixed seed. Then assemble them with a simple de Bruijn graph: count all k-mers (k = 31) in the reads and their reverse complements, keep k-mers seen at least 3 times, join k-mers that overlap by k-1 letters into contigs, and report the number of contigs, the longest contig and the N50. Finally align the longest contig to the true genome with pwalign.
+```
+</div>
+
+<details markdown="1"><summary>Reference code (tested, runs in about 35 seconds)</summary>
+
+```r
+# PROMPT: "In R with Biostrings, take the phiX174 genome (pwalign::phiX174Phage, first
+# sequence). Simulate 100-bp reads at 20x coverage from both strands, with a fixed seed.
+# Then assemble them with a simple de Bruijn graph: count all k-mers (k = 31) in the reads
+# and their reverse complements, keep k-mers seen at least 3 times, join k-mers that overlap
+# by k-1 letters into contigs, and report the number of contigs, the longest contig and the
+# N50. Finally align the longest contig to the true genome with pwalign."
+library(Biostrings)
+library(pwalign)
+data(phiX174Phage, package = "pwalign")
+genome <- phiX174Phage[[1]]                      # 5,386 bp, circular, first DNA genome sequenced (1977)
+length(genome)
+
+# 1. Simulate a sequencing run: random start positions, half the reads from the other strand.
+simulate_reads <- function(genome, read_len = 100, coverage = 20, error_rate = 0, seed = 1) {
+  set.seed(seed)
+  n <- round(coverage * length(genome) / read_len)
+  circ <- xscat(genome, subseq(genome, 1, read_len - 1))   # wrap around the circle
+  starts <- sample(length(genome), n, replace = TRUE)
+  reads <- DNAStringSet(Views(circ, start = starts, width = read_len))
+  flip <- runif(n) < 0.5
+  reads[flip] <- reverseComplement(reads[flip])
+  if (error_rate > 0) {                                     # substitution errors
+    r <- as.character(reads)
+    for (i in seq_along(r)) {
+      pos <- which(runif(read_len) < error_rate)
+      for (p in pos) substr(r[i], p, p) <- sample(setdiff(c("A", "C", "G", "T"), substr(r[i], p, p)), 1)
+    }
+    reads <- DNAStringSet(r)
+  }
+  reads
+}
+reads <- simulate_reads(genome)
+length(reads); width(reads)[1]
+
+# 2. A tiny de Bruijn assembler: k-mers are the edges, joined where they overlap by k-1.
+assemble <- function(reads, k = 31, min_count = 3) {        # k must be odd
+  both <- as.character(c(reads, reverseComplement(reads)))   # we never know the strand
+  kmers <- unlist(lapply(both, function(r) substring(r, 1:(nchar(r) - k + 1), k:nchar(r))))
+  counts <- table(kmers)
+  solid <- names(counts)[counts >= min_count]                # drop rare (error) k-mers
+  rc <- setNames(as.character(reverseComplement(DNAStringSet(solid))), solid)
+  nxt <- split(solid, substr(solid, 1, k - 1))               # k-mers that start with a (k-1)-mer
+  prv <- split(solid, substr(solid, 2, k))                   # k-mers that end with a (k-1)-mer
+  out_deg <- function(x) length(nxt[[substr(x, 2, k)]])
+  in_deg  <- function(x) length(prv[[substr(x, 1, k - 1)]])
+  used <- setNames(rep(FALSE, length(solid)), solid)
+  mark <- function(x) used[c(x, rc[[x]])] <<- TRUE           # a k-mer and its other strand
+  walk <- function(start) {                                  # extend while the path is unbranched
+    path <- start; mark(start); cur <- start
+    while (out_deg(cur) == 1) {
+      cand <- nxt[[substr(cur, 2, k)]]
+      if (in_deg(cand) != 1) break
+      if (used[[cand]]) {                                    # back at the start: a circle
+        if (cand == start) attr(path, "circular") <- TRUE
+        break
+      }
+      path <- c(path, cand); mark(cand); cur <- cand
+    }
+    seq <- paste0(path[1], paste(substr(path[-1], k, k), collapse = ""))
+    if (isTRUE(attr(path, "circular"))) seq <- substr(seq, 1, nchar(seq) - (k - 1))  # drop the overlap
+    seq
+  }
+  is_start <- vapply(solid, function(x) {
+    p <- prv[[substr(x, 1, k - 1)]]
+    length(p) != 1 || out_deg(p) != 1
+  }, logical(1))
+  contigs <- character(0)
+  for (x in solid[is_start]) if (!used[[x]]) contigs <- c(contigs, walk(x))
+  for (x in solid) if (!used[[x]]) contigs <- c(contigs, walk(x))   # pure cycles (circular genome)
+  DNAStringSet(contigs)
+}
+n50 <- function(w) { w <- sort(w, decreasing = TRUE); w[which(cumsum(w) >= sum(w) / 2)[1]] }
+
+contigs <- assemble(reads, k = 31)
+c(contigs = length(contigs), longest = max(width(contigs)), N50 = n50(width(contigs)))
+
+# 3. Check against the truth. The genome is a circle, so the contig may start anywhere and
+#    may be the reverse strand: align to the genome written twice, on both strands.
+best <- contigs[which.max(width(contigs))][[1]]
+ref2 <- xscat(genome, genome)
+aln_f <- pairwiseAlignment(best, ref2, type = "global-local")
+aln_r <- pairwiseAlignment(reverseComplement(best), ref2, type = "global-local")
+aln <- if (score(aln_f) >= score(aln_r)) aln_f else aln_r
+c(contig_length = length(best), percent_identity = round(pid(aln), 2), mismatches = nmismatch(aln))
+
+# 4. Experiments: sequencing errors, and the size of k.
+reads_err <- simulate_reads(genome, error_rate = 0.01)
+sapply(c(keep_all = 1, min_3 = 3, min_5 = 5), function(m) {
+  ctg <- assemble(reads_err, k = 31, min_count = m)
+  c(contigs = length(ctg), longest = max(width(ctg)), N50 = n50(width(ctg)))
+})
+sapply(c(k9 = 9, k13 = 13, k21 = 21, k31 = 31), function(k) {
+  ctg <- assemble(reads, k = k)
+  c(contigs = length(ctg), longest = max(width(ctg)), N50 = n50(width(ctg)))
+})
+```
+</details>
+
+<div class="bx-check" markdown="1">
+**Check:**
+- **Clean reads:** 1,077 reads give **one contig of 5,386 bases, 100% identical** to phiX174 with 0 mismatches: the full circle. If you get 5,416, the code did not remove the k−1 letters where the circle joins itself.
+- **Reads with 1% errors:** keeping every k-mer gives about 1,800 tiny contigs (N50 43). Requiring 3 copies gives 2 contigs (3,113 and 2,328 bases), both still 100% correct. Requiring 5 copies loses real k-mers too, giving 29 contigs.
+- **The size of k:** k = 9 gives about 980 contigs, because 9-letter words repeat many times in 5,386 bases. k = 13 gives 7 contigs, and k = 21 or 31 gives the whole genome.
+
+Ask the AI why k must be odd here. The answer: an odd-length k-mer can never be its own reverse complement, so each k-mer has a separate partner on the other strand.
+</div>
+
+**Try next:** assemble the SARS-CoV-2 genome from Block 9 (29,903 bases) with the same code. It takes about a minute. You will get 2 contigs: one of 29,929 bases and one that is just 31 A's. Work out why. Two hints: the genome ends in a run of 33 A's, so the k-mer AAA…A is followed by itself (a loop in the graph); and our simulator wraps reads around the end as if every genome were a circle, but SARS-CoV-2 is linear. Change the simulator so that no read crosses the end: you should get one contig of 29,866 bases. Where are the 37 missing bases?
