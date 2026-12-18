@@ -112,7 +112,48 @@ pca2 <- PCA(t(log2(counts[top500, ] + 1)), graph = FALSE)
 fviz_pca_ind(pca2, habillage = pdata$batch_geo, label = "none", addEllipses = FALSE)
 ```
 
-# Block 4 (45–75 min): DESeq2, shrinkage, volcano, heatmap, edgeR cross-check
+# Block 4a (45–55 min): Normalisation — why raw counts cannot be compared
+
+```{r b3-normalise, fig.width=9, fig.height=4}
+# PROMPT: "Using DESeq2, drop the ND samples from `se`, build a DESeqDataSet with design
+# ~ mmr, and show the library size of each sample (total reads, in millions) as a barplot
+# coloured by mmr. Then run estimateSizeFactors() and plot the size factors against
+# library size divided by its median. Finally, for the gene SLC51A, show the raw and the
+# normalised counts (counts(dds, normalized = TRUE)) side by side for the first 6 samples."
+library(DESeq2)
+se_n  <- se[, !str_detect(se$sample, "^ND")]
+dds_n <- DESeqDataSet(se_n, design = ~ mmr)
+
+# 1. Library sizes differ: the same gene gets more reads in a deeper sample.
+lib <- colSums(counts(dds_n))
+round(range(lib) / 1e6, 1)                      # smallest and largest library, millions
+round(max(lib) / min(lib), 1)                   # how many times deeper
+barplot(sort(lib) / 1e6, col = ifelse(dds_n$mmr[order(lib)] == "HET", "#C2185B", "#0B6E69"),
+        las = 2, cex.names = 0.6, ylab = "reads (millions)", main = "Library size per sample")
+
+# 2. Size factors: DESeq2's median-of-ratios estimate of each sample's depth.
+dds_n <- estimateSizeFactors(dds_n)
+sf <- sizeFactors(dds_n)
+plot(lib / median(lib), sf, xlab = "library size / median", ylab = "DESeq2 size factor",
+     pch = 19, col = "#0B6E69"); abline(0, 1, lty = 2)
+round(cor(lib / median(lib), sf), 3)
+
+# 3. One gene, raw vs normalised: normalised = raw / size factor.
+g <- "SLC51A"
+cmp <- data.frame(sample = colnames(dds_n), mmr = dds_n$mmr, size_factor = round(sf, 2),
+                  raw = counts(dds_n)[g, ],
+                  normalised = round(counts(dds_n, normalized = TRUE)[g, ]))
+head(cmp)
+all.equal(cmp$normalised, round(cmp$raw / sf), check.attributes = FALSE)
+
+# 4. Gene length matters only when comparing genes within a sample (toy example).
+toy <- data.frame(gene = c("short", "long"), length_kb = c(1, 10), reads = c(500, 5000))
+toy$rpk <- toy$reads / toy$length_kb            # reads per kilobase
+toy$tpm <- formatC(toy$rpk / sum(toy$rpk) * 1e6, format = "d", big.mark = ",")  # each sample sums to one million
+toy
+```
+
+# Block 4 (55–75 min): DESeq2, shrinkage, volcano, heatmap, edgeR cross-check
 
 ```{r b3-trap-rank, error=TRUE}
 # PROMPT: "Using DESeq2, fit design ~ batch_geo + mmr on `se` and explain any error."

@@ -11,7 +11,8 @@ By the end of this session you will be able to load a public RNA-seq study from 
 | 0–10 | Review | talk |
 | 10–15 | **E11 RNA-seq** (library → counts, normalisation, NB model, log2FC, BH-adjusted p, volcano) | film |
 | 15–45 | GEOquery GSE153385 (Lynch/FAP colon): SummarizedExperiment, PCA, spot the batch | hands-on |
-| 45–75 | DESeq2, apeglm shrinkage, EnhancedVolcano, heatmap of top genes; edgeR as cross-check | hands-on |
+| 45–55 | Normalisation: library size, DESeq2 size factors, raw vs normalised counts, CPM/TPM and gene length | hands-on |
+| 55–75 | DESeq2, apeglm shrinkage, EnhancedVolcano, heatmap of top genes; edgeR as cross-check | hands-on |
 | 75–85 | Break | |
 | 85–90 | **E12 Gene-set enrichment** (ORA vs GSEA, background set, GO/KEGG/Reactome) | film |
 | 90–110 | `gprofiler2::gost()` on DE genes + `gostplot`; same list in g:Profiler web; rerun without background | hands-on |
@@ -163,7 +164,76 @@ fviz_pca_ind(pca2, habillage = pdata$batch_geo, label = "none", addEllipses = FA
 **Check:** `setdiff(pdata$sample, colnames(raw))` must print `character(0)`, and `dim(se)` must be 21,722 genes × 45 samples (17 WT, 28 HET). Then open [GSE153385 on GEO](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE153385), click one ND sample (for example ND21) and confirm the instrument and batch fields match what R shows.
 </div>
 
-<div class="bx-block" id="b3-4"><span class="t">45–75 min</span> <span class="pill hands">Hands-on</span>
+<div class="bx-block" id="b3-4a"><span class="t">45–55 min</span> <span class="pill hands">Hands-on</span>
+<h2>Normalisation: why raw counts cannot be compared</h2></div>
+
+A count is the number of reads that landed on a gene. It depends on how much the gene is expressed, but also on how deeply the sample was sequenced. In this study the smallest library has 9.3 million reads and the largest 37.6 million, a four-fold difference. If you compare raw counts, a gene can look "higher" in a sample only because that sample was sequenced more.
+
+**Size factors.** DESeq2 estimates one number per sample, the *size factor*, and divides every count in that sample by it. It does not simply use total reads. It uses the **median of ratios**: for each gene it compares the sample with a reference built from all samples (the geometric mean across samples), then takes the median of those ratios. A few very highly expressed genes can inflate a sample's total read count, but they barely move the median. That is why size factors follow library size closely but not exactly.
+
+**Gene length.** A gene that is ten times longer collects about ten times more reads at the same expression. This does not matter when you compare *the same gene* between patients, which is what differential expression does. It matters when you compare *different genes* in one sample. That is what TPM (transcripts per million) corrects: reads per kilobase of gene, rescaled so each sample sums to one million.
+
+| You want to… | Use | Why |
+|---|---|---|
+| Test differential expression | **raw integer counts** → DESeq2 / edgeR | the model needs counts and applies size factors itself |
+| Plot one gene across patients | `counts(dds, normalized = TRUE)` | corrected for depth, still on the count scale |
+| PCA, clustering, heatmaps | `vst(dds)` or `rlog(dds)` | log-like scale with stable variance, so a few huge genes do not dominate |
+| Compare genes within a sample | TPM | corrects for gene length and depth |
+
+<div class="bx-prompt" markdown="1">
+Prompt
+```text
+Using DESeq2, drop the ND samples from `se`, build a DESeqDataSet with design ~ mmr, and show the library size of each sample (total reads, in millions) as a barplot coloured by mmr. Then run estimateSizeFactors() and plot the size factors against library size divided by its median. Finally, for the gene SLC51A, show the raw and the normalised counts (counts(dds, normalized = TRUE)) side by side for the first 6 samples.
+```
+</div>
+
+<details markdown="1"><summary>Reference code (tested)</summary>
+
+```r
+# PROMPT: "Using DESeq2, drop the ND samples from `se`, build a DESeqDataSet with design
+# ~ mmr, and show the library size of each sample (total reads, in millions) as a barplot
+# coloured by mmr. Then run estimateSizeFactors() and plot the size factors against
+# library size divided by its median. Finally, for the gene SLC51A, show the raw and the
+# normalised counts (counts(dds, normalized = TRUE)) side by side for the first 6 samples."
+library(DESeq2)
+se_n  <- se[, !str_detect(se$sample, "^ND")]
+dds_n <- DESeqDataSet(se_n, design = ~ mmr)
+
+# 1. Library sizes differ: the same gene gets more reads in a deeper sample.
+lib <- colSums(counts(dds_n))
+round(range(lib) / 1e6, 1)                      # smallest and largest library, millions
+round(max(lib) / min(lib), 1)                   # how many times deeper
+barplot(sort(lib) / 1e6, col = ifelse(dds_n$mmr[order(lib)] == "HET", "#C2185B", "#0B6E69"),
+        las = 2, cex.names = 0.6, ylab = "reads (millions)", main = "Library size per sample")
+
+# 2. Size factors: DESeq2's median-of-ratios estimate of each sample's depth.
+dds_n <- estimateSizeFactors(dds_n)
+sf <- sizeFactors(dds_n)
+plot(lib / median(lib), sf, xlab = "library size / median", ylab = "DESeq2 size factor",
+     pch = 19, col = "#0B6E69"); abline(0, 1, lty = 2)
+round(cor(lib / median(lib), sf), 3)
+
+# 3. One gene, raw vs normalised: normalised = raw / size factor.
+g <- "SLC51A"
+cmp <- data.frame(sample = colnames(dds_n), mmr = dds_n$mmr, size_factor = round(sf, 2),
+                  raw = counts(dds_n)[g, ],
+                  normalised = round(counts(dds_n, normalized = TRUE)[g, ]))
+head(cmp)
+all.equal(cmp$normalised, round(cmp$raw / sf), check.attributes = FALSE)
+
+# 4. Gene length matters only when comparing genes within a sample (toy example).
+toy <- data.frame(gene = c("short", "long"), length_kb = c(1, 10), reads = c(500, 5000))
+toy$rpk <- toy$reads / toy$length_kb            # reads per kilobase
+toy$tpm <- formatC(toy$rpk / sum(toy$rpk) * 1e6, format = "d", big.mark = ",")  # each sample sums to one million
+toy
+```
+</details>
+
+<div class="bx-check" markdown="1">
+**Check:** 35 samples (17 WT, 18 HET). Library sizes run from 9.3 to 37.6 million reads, and size factors from 0.40 to 1.65. Size factors and library size / median correlate at about 0.95, close but not identical. For SLC51A in H_G84 (size factor 1.31) the raw count 12 becomes 9 after normalisation: divide one by the other yourself. In the toy example the long gene has ten times more reads but the same TPM: same expression, longer gene.
+</div>
+
+<div class="bx-block" id="b3-4"><span class="t">55–75 min</span> <span class="pill hands">Hands-on</span>
 <h2>Differential expression with DESeq2, cross-checked with edgeR</h2></div>
 
 DESeq2 models each gene's raw counts with a negative binomial distribution. This is a count model that allows more spread between patients than pure sampling noise would give. It corrects for library size internally, tests each gene with a Wald test, and adjusts the p-values for multiple testing (Benjamini–Hochberg). The design formula says what to compare. The usual way to handle a batch is `~ batch + condition`, which only works if each batch contains both conditions.
