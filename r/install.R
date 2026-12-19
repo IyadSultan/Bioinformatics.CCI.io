@@ -4,7 +4,7 @@ if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocMana
 pkgs <- c(
   # Session 1: R, statistics, sequences
   "tidyverse", "survival", "survminer", "gtsummary", "finalfit", "biomaRt",
-  "Biostrings", "pwalign", "msa", "ape", "stringr",
+  "Biostrings", "pwalign", "msa", "ape", "stringr", "ggseqlogo",
   # Session 2: FASTQ, BAM, ranges, VCF, GWAS
   "ShortRead", "Rqc", "Rbowtie", "Rsamtools", "GenomicAlignments", "pasillaBamSubset",
   "GenomicRanges", "rtracklayer", "VariantAnnotation", "snpStats", "qqman", "HardyWeinberg",

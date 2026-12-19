@@ -12,15 +12,17 @@ Today you start from a table of patients and end with protein sequences. By the 
 | 10–15 | **E1 Central dogma → genome → why sequence** | film |
 | 15–25 | What is bioinformatics in cancer care: omics layers, where KHCC uses them | talk |
 | 25–55 | R basics + tidyverse on the Hodgkin cohort; own function (BSA); apply; merge; ggplot2; R Markdown | hands-on |
-| 55–90 | Statistics & survival: Fisher/χ², t/Wilcoxon, correlation, regression, Table 1, KM + log-rank, Cox, `cox.zph` | hands-on |
-| 90–100 | Break | |
-| 100–105 | **E2 Biological databases** | film |
-| 105–125 | biomaRt: Ensembl ID ↔ symbol (MMR genes); genes on chr20 challenge; ENCODE/GENCODE and GO | hands-on |
-| 125–130 | **E3 Sequence alignment & BLAST** | film |
-| 130–165 | Biostrings: SARS-CoV-2 genome and TP53; frequencies, GC, palindromes, translate; `pwalign`; k-mers with stringr; MSA + tree | hands-on |
+| 55–80 | Statistics & survival: Fisher/χ², t/Wilcoxon, correlation, regression, Table 1, KM + log-rank, Cox, `cox.zph` | hands-on |
+| 80–90 | Break | |
+| 90–95 | **E2 Biological databases** | film |
+| 95–115 | biomaRt: Ensembl ID ↔ symbol (MMR genes); genes on chr20 challenge; ENCODE/GENCODE and GO | hands-on |
+| 115–120 | **E3 Sequence alignment & BLAST** | film |
+| 120–155 | Biostrings: SARS-CoV-2 genome and TP53; frequencies, GC, palindromes, translate; `pwalign`; k-mers with stringr; MSA + tree | hands-on |
+| 155–165 | **Motifs**: the TP53 binding site as a position weight matrix and logo; scan p53 target promoters with `matchPWM` | hands-on |
 | 165–175 | Genomic data ethics in 10 minutes | talk |
 | 175–180 | Verification log | |
 | Bonus | **Assemble a genome from reads**: simulate reads from phiX174, build a de Bruijn graph, measure N50, check against the truth (take-home, ~30 min) | hands-on |
+| Bonus 2 | **Discover a motif nobody told you about**: hide TP53 sites in random DNA and find them with a Gibbs sampler (take-home, ~30 min) | hands-on |
 
 **Files for today:** the notebook [r/session-1.Rmd]({{ "/r/session-1.Rmd" | relative_url }}) and the data script [r/data_s1.R]({{ "/r/data_s1.R" | relative_url }}). Open the course folder as an RStudio project, run `source("r/data_s1.R")` once (about 1 MB into `data/s1/`), then work through the notebook. The cohort is `assets/data/hodgkin_synthetic.csv`: 300 **synthetic** paediatric Hodgkin lymphoma patients with the same columns as the 2021 KHCC teaching file. No row belongs to a real patient.
 
@@ -186,7 +188,7 @@ By hand: Mosteller BSA for 40 kg and 120 cm is √(4800/3600) = **1.155 m²**; C
 
 **R Markdown and Quarto in one minute.** The notebook you are using is R Markdown (`.Rmd`): plain text with markdown headings, code chunks between ```` ```{r} ```` fences, and inline code such as `` `r nrow(ds)` `` that is computed when you knit. Knitting (Ctrl/Cmd + Shift + K) runs every chunk from a clean session and writes an HTML report, so the report always matches the code. Quarto (`.qmd`) is the newer version of the same idea; chunk options move inside the chunk as `#| echo: false`. If your notebook knits from top to bottom, someone else can reproduce your result.
 
-<div class="bx-block" id="b1-5"><span class="t">55–90 min</span> <span class="pill hands">Hands-on</span>
+<div class="bx-block" id="b1-5"><span class="t">55–80 min</span> <span class="pill hands">Hands-on</span>
 <h2>Statistics and survival (Kaplan-Meier reteach)</h2></div>
 
 Pick the test from the data type. Two categorical variables: Fisher's exact test for small 2×2 tables, χ² for larger tables. A number in two groups: the t-test if roughly normal, the Wilcoxon rank-sum test if not. Two numbers: correlation tells you how tightly they move together, linear regression tells you by how much (the slope). Survival data are different because many patients have not had the event yet; they are **censored** at their last follow-up. Kaplan-Meier estimates the probability of staying event-free over time using everyone at risk at each moment, the log-rank test compares curves, and the Cox model gives a hazard ratio adjusted for other variables. In this cohort, `Event` marks relapse, progression or death (event-free survival, EFS, timed from `DateOfDiagosis` to `dateOfEvent`) and `Died` marks death (overall survival, OS, timed to `dateOfDeath`). The Cox model assumes the hazard ratio is constant over time; `cox.zph()` tests that.
@@ -350,12 +352,12 @@ names(survfit(Surv(efs_months, Event) ~ Stage, data = ds)$strata)
 Before you run any AI survival code, run `str(ds)` and `table(ds$stage)`. Do the real column names match the prompt? Does the number of curves in the legend match the number of stages?
 </div>
 
-<div class="bx-block" id="b1-6"><span class="t">100–105 min</span> <span class="pill film">Film</span>
+<div class="bx-block" id="b1-6"><span class="t">90–95 min</span> <span class="pill film">Film</span>
 <h2>E2 · Biological databases</h2></div>
 
 {% include film.html id="E2" %}
 
-<div class="bx-block" id="b1-7"><span class="t">105–125 min</span> <span class="pill hands">Hands-on</span>
+<div class="bx-block" id="b1-7"><span class="t">95–115 min</span> <span class="pill hands">Hands-on</span>
 <h2>biomaRt: from Ensembl IDs to gene symbols</h2></div>
 
 Genes have several names. A gene symbol such as MLH1 is readable but can change; an Ensembl stable ID (`ENSG00000076242`) does not. Sequencing pipelines report Ensembl IDs, clinicians speak in symbols, so converting between them is an everyday task. `biomaRt` queries Ensembl BioMart: **filters** are what you search by (here `ensembl_gene_id` or `chromosome_name`) and **attributes** are the columns you want back. The four IDs below are mismatch-repair (MMR) genes; loss of MMR causes microsatellite instability, which matters for Lynch syndrome screening and for immunotherapy eligibility in colorectal and endometrial cancer. Two related ideas: **GENCODE** is the gene annotation Ensembl uses for human, built during the **ENCODE** project that mapped functional elements of the genome; the **Gene Ontology** (GO) gives each gene controlled terms for its function (for MLH1: "mismatch repair"), which you will use for enrichment in Session 3. Ensembl can be slow during class, so the code falls back to answers cached by `r/data_s1.R`.
@@ -424,12 +426,12 @@ head(sort(table(chr20$gene_biotype), decreasing = TRUE), 5)
 Open [ensembl.org](https://www.ensembl.org), search ENSG00000076242 and confirm MLH1 on 3p22.2. For chromosome 20 we got 1,972 genes, 548 protein-coding, mean length about 25.6 kb and median about 4.9 kb (Ensembl release 116, December 2026). A newer release will give slightly different numbers; record the release that `listEnsembl()` prints. AI code often invents attribute names (`gene_symbol`, `chromosome`): `searchAttributes()` shows the real ones.
 </div>
 
-<div class="bx-block" id="b1-8"><span class="t">125–130 min</span> <span class="pill film">Film</span>
+<div class="bx-block" id="b1-8"><span class="t">115–120 min</span> <span class="pill film">Film</span>
 <h2>E3 · Sequence alignment and BLAST</h2></div>
 
 {% include film.html id="E3" %}
 
-<div class="bx-block" id="b1-9"><span class="t">130–165 min</span> <span class="pill hands">Hands-on</span>
+<div class="bx-block" id="b1-9"><span class="t">120–155 min</span> <span class="pill hands">Hands-on</span>
 <h2>Biostrings: genomes, proteins and alignment</h2></div>
 
 Biostrings stores sequences as `DNAStringSet` and `AAStringSet` objects, which are much faster than plain text for genome-sized strings. We start with the SARS-CoV-2 reference genome (RefSeq NC_045512.2, 29,903 bases), small enough to explore in full. GC content, dinucleotide counts and palindromes (sequences equal to their own reverse complement, often restriction or binding sites) are the first descriptive statistics of any sequence. Translating the spike gene gives the protein targeted by the mRNA vaccines; the D614G change at position 614 was the first variant to spread worldwide. Then we compare human and mouse TP53, the most frequently mutated gene in human cancer. A global alignment with the BLOSUM62 scoring matrix lines up both proteins end to end; percent identity tells you how conserved p53 is, which is why mouse models of TP53 loss are informative. A multiple alignment of seven species then gives a tree that should match what you know of evolution. (The 2021 version downloaded the genome with `biomartr`; we now fetch the single FASTA directly from NCBI in `r/data_s1.R`, which is faster and has fewer moving parts.)
@@ -571,6 +573,78 @@ plot(ape::root(tree, outgroup = "zebrafish_P79734", resolve.root = TRUE), cex = 
 
 <div class="bx-check" markdown="1">
 Does the tree make biological sense? Mouse and rat should pair, human should sit with the other mammals, and chicken, frog and zebrafish should branch off further out. Human-to-mouse distance (0.23) should be close to 1 minus the pairwise identity you computed above.
+</div>
+
+<div class="bx-block" id="b1-motif"><span class="t">155–165 min</span> <span class="pill hands">Hands-on</span>
+<h2>Motifs: where does p53 bind?</h2></div>
+
+Counting an exact word, as with "TTT" above, finds only perfect copies. Proteins that bind DNA are more tolerant. p53 binds about 20 bases made of two half-sites, RRRCWWGYYY (R = A or G, W = A or T, Y = C or T), and real sites differ from that pattern at several positions. A **motif** describes this tolerance. Line up many known sites and count the letters at each position: that is a **position frequency matrix**. Divide by the number of sites to get probabilities, then take log2 of each probability over the background (25%). The result is a **position weight matrix (PWM)**, in which a positive number means "seen more often than chance". A candidate site's score is the sum of its letters' weights. A **sequence logo** draws the same matrix: tall letters are the positions p53 cares about.
+
+We take the TP53 matrix from [JASPAR](https://jaspar.elixir.no/matrix/MA0106.3/) (MA0106.3), the open database of binding motifs, and scan 5 kb around the start of transcription (TSS) of 12 genes: 6 known p53 targets (CDKN1A/p21, MDM2, BAX, GADD45A, BBC3/PUMA, RRM2B) and 6 control genes (ACTB, GAPDH, TBP, ALB, HBB, INS). `r/data_s1.R` downloads both from JASPAR and Ensembl (GRCh38). The p53 site is palindromic, so it scores on both strands; we count each position once.
+
+<div class="bx-prompt" markdown="1">
+Prompt
+```text
+Read the JASPAR TP53 count matrix data/s1/MA0106.3_TP53.jaspar. Add a pseudocount of 1, turn it into a probability matrix and a log2-odds position weight matrix (background 25% per base), and draw the sequence logo with ggseqlogo. Then scan both strands of the 12 promoters in data/s1/p53_promoters.fasta (3 kb upstream to 2 kb downstream of each TSS) with Biostrings::matchPWM. Keep sites scoring at least 85% of the way from the worst to the best possible score, and report per gene the number of sites, the best relative score and its position relative to the TSS.
+```
+</div>
+
+<details markdown="1"><summary>Reference code (tested)</summary>
+
+```r
+# PROMPT: "Read the JASPAR TP53 count matrix data/s1/MA0106.3_TP53.jaspar. Add a pseudocount
+#          of 1, turn it into a probability matrix and a log2-odds position weight matrix
+#          (background 25% per base), and draw the sequence logo with ggseqlogo. Then scan both
+#          strands of the 12 promoters in data/s1/p53_promoters.fasta (3 kb upstream to 2 kb
+#          downstream of each TSS) with Biostrings::matchPWM. Keep sites scoring at least 85%
+#          of the way from the worst to the best possible score, and report per gene the number
+#          of sites, the best relative score and its position relative to the TSS."
+library(Biostrings)
+library(ggseqlogo)
+x   <- readLines("data/s1/MA0106.3_TP53.jaspar")[-1]           # line 1 is the header
+pfm <- t(sapply(x, function(l) as.integer(strsplit(trimws(gsub(".*\\[|\\]", "", l)), " +")[[1]])))
+dimnames(pfm) <- list(c("A", "C", "G", "T"), NULL)
+ppm <- prop.table(pfm + 1, 2)            # counts -> probabilities (each column sums to 1)
+pwm <- log2(ppm / 0.25)                  # log-odds: > 0 = more often than chance
+round(pwm[, 1:6], 2)
+ggseqlogo(ppm) + ggplot2::ggtitle("TP53 binding motif (JASPAR MA0106.3)")
+
+prom <- readDNAStringSet("data/s1/p53_promoters.fasta")
+names(prom) <- sub(" .*", "", names(prom))
+lo <- minScore(pwm); hi <- maxScore(pwm)
+scan_one <- function(s, cut = 0.85) {
+  f <- matchPWM(pwm, s, min.score = lo + cut * (hi - lo), with.score = TRUE)
+  r <- matchPWM(reverseComplement(pwm), s, min.score = lo + cut * (hi - lo), with.score = TRUE)
+  d <- data.frame(pos = c(start(f), start(r)) - 3001,             # 3001 = the TSS
+                  site = c(as.character(f), as.character(r)),
+                  rel = (c(mcols(f)$score, mcols(r)$score) - lo) / (hi - lo))
+  d <- d[order(-d$rel), ]; d[!duplicated(d$pos), ]             # a palindromic site scores on both strands: count once
+}
+hits <- lapply(prom, scan_one)
+p53_targets <- c("CDKN1A", "MDM2", "BAX", "GADD45A", "BBC3", "RRM2B")
+data.frame(gene  = names(hits),
+           group = ifelse(names(hits) %in% p53_targets, "p53 target", "control"),
+           sites = sapply(hits, nrow),
+           best  = sapply(hits, function(d) if (nrow(d)) round(100 * max(d$rel), 1) else NA),
+           pos   = sapply(hits, function(d) if (nrow(d)) d$pos[which.max(d$rel)] else NA),
+           row.names = NULL)
+hits$CDKN1A
+
+# How many sites would random DNA of the same composition give? Shuffle each promoter.
+set.seed(1)
+shuffled <- DNAStringSet(lapply(prom, function(s) s[sample(length(s))]))
+sum(sapply(lapply(shuffled, scan_one), nrow))
+```
+</details>
+
+<div class="bx-check" markdown="1">
+**Check:**
+- **The logo:** two copies of C-A-T-G (positions 3–6 and 13–16) separated by a few weak positions. These are the two half-sites.
+- **The best site in the genome's most studied p53 target:** CDKN1A has one site, `AACATGTCCCAACATGTT` at **−2,264** (95% of the maximum score). This is the p21 enhancer site that el-Deiry and colleagues showed p53 binds (*Cell* 1993; reported as "2.4 kb upstream"). Find it yourself in the UCSC Genome Browser on hg38 (Session 2, E16): chr6:36,676,450-36,676,467, from the coordinates in the FASTA header.
+- **Targets vs controls:** 5 of 6 targets have a site, against 2 of 6 controls (ALB and HBB, both below 89%). Shuffled DNA of the same composition gives 1 site in 60,000 bases. A PWM scan gives a list of *candidates*. Whether p53 binds there depends on chromatin and other proteins, and is tested with ChIP-seq.
+- **RRM2B scores nothing:** its known p53 site is in intron 1, outside our window. A scan only sees the sequence you give it.
+
+Ask the AI why we add 1 to every count before taking the log (hint: log2 of 0).
 </div>
 
 <div class="bx-block" id="b1-10"><span class="t">165–175 min</span> <span class="pill talk">Talk</span>
@@ -733,3 +807,92 @@ Ask the AI why k must be odd here. The answer: an odd-length k-mer can never be 
 </div>
 
 **Try next:** assemble the SARS-CoV-2 genome from Block 9 (29,903 bases) with the same code. It takes about a minute. You will get 2 contigs: one of 29,929 bases and one that is just 31 A's. Work out why. Two hints: the genome ends in a run of 33 A's, so the k-mer AAA…A is followed by itself (a loop in the graph); and our simulator wraps reads around the end as if every genome were a circle, but SARS-CoV-2 is linear. Change the simulator so that no read crosses the end: you should get one contig of 29,866 bases. Where are the 37 missing bases?
+
+
+<div class="bx-block" id="b1-bonus2"><span class="t">Bonus 2 · take-home, about 30 min</span> <span class="pill hands">Hands-on</span>
+<h2>Bonus 2: discover a motif nobody told you about</h2></div>
+
+In the Motifs block we knew the p53 motif and searched for it. Often you have the opposite problem: a set of sequences that you suspect share a binding site (the promoters of genes that rise together in an RNA-seq experiment, or the peaks from a ChIP-seq run) and no idea what the site looks like. Finding it is **de novo motif discovery**.
+
+The **Gibbs sampler** (Lawrence et al., *Science* 1993) is the classic method and fits in 25 lines. Guess one window of width *w* in every sequence, at random. Then repeat: take one sequence out, build a probability matrix from the windows in all the others, score every window of the sequence you took out against that matrix, and choose its new window at random, with better-fitting windows more likely. Windows that contain the real motif agree with each other, so the matrix sharpens round by round. Because the start is random, run it several times and keep the best run.
+
+We test it where we know the answer: 20 random sequences of 200 bases, each hiding one TP53 site drawn from the JASPAR probabilities. Then we run the same code on shuffled sequences, where no motif exists, to see what "nothing" looks like. Real tools (MEME, STREME, HOMER) add background models, repeat masking and statistics, and run outside R; the idea is the same.
+
+<div class="bx-prompt" markdown="1">
+Prompt
+```text
+In R, simulate 20 random DNA sequences of 200 bases (fixed seed) and hide one TP53 site in each, drawn letter by letter from the JASPAR TP53 probabilities (ppm). Then, without telling the program what the motif is, find it with a Gibbs sampler of width 10: start at random positions, repeatedly remove one sequence, build a profile from the others, and resample that sequence's position in proportion to how well each window fits the profile. Run 8 random restarts, keep the best, report how many of the found positions fall inside the hidden sites, draw the logo, and repeat on shuffled sequences as a negative control.
+```
+</div>
+
+<details markdown="1"><summary>Reference code (tested, runs in about 5 seconds; needs <code>ppm</code> and <code>ggseqlogo</code> from the Motifs block)</summary>
+
+```r
+# PROMPT: "In R, simulate 20 random DNA sequences of 200 bases (fixed seed) and hide one TP53
+#          site in each, drawn letter by letter from the JASPAR TP53 probabilities (ppm). Then,
+#          without telling the program what the motif is, find it with a Gibbs sampler of
+#          width 10: start at random positions, repeatedly remove one sequence, build a profile
+#          from the others, and resample that sequence's position in proportion to how well
+#          each window fits the profile. Run 8 random restarts, keep the best, report how many
+#          of the found positions fall inside the hidden sites, draw the logo, and repeat on
+#          shuffled sequences as a negative control."
+set.seed(42)
+n <- 20; L <- 200; w_site <- ncol(ppm)
+planted <- integer(n)
+seqs <- DNAStringSet(sapply(1:n, function(i) {
+  bg   <- sample(c("A", "C", "G", "T"), L, replace = TRUE)
+  site <- apply(ppm, 2, function(p) sample(c("A", "C", "G", "T"), 1, prob = p))
+  planted[i] <<- sample(1:(L - w_site + 1), 1)
+  bg[planted[i]:(planted[i] + w_site - 1)] <- site
+  paste(bg, collapse = "")
+}))
+seqs[1:3]
+
+gibbs <- function(seqs, w = 10, iters = 600, seed = 1) {
+  set.seed(seed)
+  S <- lapply(as.character(seqs), function(s) match(strsplit(s, "")[[1]], c("A", "C", "G", "T")))
+  n <- length(S)
+  pos <- sapply(S, function(s) sample(1:(length(s) - w + 1), 1))      # random start
+  profile <- function(use) {                                            # 4 x w probabilities
+    sites <- sapply(use, function(j) S[[j]][pos[j]:(pos[j] + w - 1)])
+    sapply(1:w, function(k) (tabulate(sites[k, ], 4) + 0.5) / (length(use) + 2))
+  }
+  window_scores <- function(s, P) {                                     # log-odds of every window
+    starts <- 1:(length(s) - w + 1)
+    rowSums(sapply(1:w, function(k) log2(P[cbind(s[starts + k - 1], k)] / 0.25)))
+  }
+  for (it in 1:iters) {
+    i  <- sample(1:n, 1)
+    ll <- window_scores(S[[i]], profile(setdiff(1:n, i)))
+    pos[i] <- sample(seq_along(ll), 1, prob = 2^(ll - max(ll)))         # better fit = more likely
+  }
+  P <- profile(1:n)
+  list(pos = pos, P = `rownames<-`(P, c("A", "C", "G", "T")),
+       score = sum(sapply(1:n, function(j) window_scores(S[[j]], P)[pos[j]])))
+}
+runs <- lapply(1:8, function(s) gibbs(seqs, seed = s))
+round(sapply(runs, `[[`, "score"))                                      # restarts differ
+best <- runs[[which.max(sapply(runs, `[[`, "score"))]]
+paste(rownames(best$P)[apply(best$P, 2, which.max)], collapse = "")     # consensus
+sum(best$pos >= planted & best$pos + 9 <= planted + w_site - 1)         # found inside the hidden site
+info_bits <- function(P) round(sum(2 + colSums(P * log2(P))), 1)        # 0 = random, 20 = perfect
+info_bits(best$P)
+ggseqlogo(list(found = best$P, JASPAR = ppm))
+
+# Negative control: the same letters, shuffled, so there is no motif to find.
+shuffled_seqs <- DNAStringSet(lapply(seqs, function(s) s[sample(length(s))]))
+ctrl <- lapply(1:8, function(s) gibbs(shuffled_seqs, seed = s))
+info_bits(ctrl[[which.max(sapply(ctrl, `[[`, "score"))]]$P)
+```
+</details>
+
+<div class="bx-check" markdown="1">
+**Check:**
+- **It finds the hidden site:** the best run's consensus is `ACATGTCCGG`, one half-site of p53 (compare positions 2–11 of the JASPAR logo), and 17 of its 20 windows fall inside the hidden sites.
+- **Information content:** 9.9 bits for the found motif against 6.7 for the shuffled control. The control is not zero: given enough random windows, the sampler always finds *something*. That is why real tools report a p-value or E-value.
+- **The restarts differ** (scores from 227 to 244 with the seed above). One run is not enough.
+
+Ask the AI why we search with width 10 and not 18 (hint: each half-site is a strong motif on its own, and a wide window has more ways to go wrong).
+</div>
+
+**Try next:** run `gibbs()` on the 6 real p53 target promoters from the Motifs block (`prom[p53_targets]`, width 10, 1,500 iterations, 8 restarts; about 15 seconds). You will not get p53. You will get `TTTTTTTTTT`. Find out why: look at the windows it chose, then search for "Alu poly-A tail". Real promoters are full of simple repeats that match each other far better than any binding site, which is why motif finders mask repeats first and compare against a background built from the same kind of DNA.

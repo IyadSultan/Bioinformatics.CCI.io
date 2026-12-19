@@ -58,4 +58,30 @@ if (!file.exists(mmr_rds) || !file.exists(chr20_rds)) {
   }, error = function(e) { message("BioMart failed (", conditionMessage(e), "); rerun later."); FALSE })
 }
 
+# 4. TP53 binding motif from JASPAR (MA0106.3) and 12 promoters from Ensembl (GRCh38):
+#    3 kb upstream to 2 kb downstream of the TSS of each gene's canonical transcript.
+get("https://jaspar.elixir.no/api/v1/matrix/MA0106.3/?format=jaspar", "data/s1/MA0106.3_TP53.jaspar")
+prom_fa <- "data/s1/p53_promoters.fasta"
+if (!file.exists(prom_fa)) {
+  genes <- c(CDKN1A = "ENSG00000124762", MDM2 = "ENSG00000135679", BAX = "ENSG00000087088",
+             GADD45A = "ENSG00000116717", BBC3 = "ENSG00000105327", RRM2B = "ENSG00000048392",
+             ACTB = "ENSG00000075624", GAPDH = "ENSG00000111640", TBP = "ENSG00000112592",
+             ALB = "ENSG00000163631", HBB = "ENSG00000244734", INS = "ENSG00000254647")
+  out <- character()
+  for (g in names(genes)) {
+    gene <- jsonlite::fromJSON(paste0("https://rest.ensembl.org/lookup/id/", genes[[g]],
+                                      "?expand=1;content-type=application/json"))
+    tx <- gene$Transcript[gene$Transcript$is_canonical == 1, ]
+    tss <- if (tx$strand == 1) tx$start else tx$end
+    s <- if (tx$strand == 1) tss - 3000 else tss - 1999
+    e <- if (tx$strand == 1) tss + 1999 else tss + 3000
+    sq <- readLines(sprintf("https://rest.ensembl.org/sequence/region/human/%s:%d..%d:%d?content-type=text/plain",
+                            gene$seq_region_name, s, e, tx$strand), warn = FALSE)
+    out <- c(out, sprintf(">%s %s chr%s:%d-%d strand %d (canonical %s TSS-3000..TSS+1999, GRCh38)",
+                          g, genes[[g]], gene$seq_region_name, s, e, tx$strand, tx$id), sq)
+    Sys.sleep(0.4)
+  }
+  writeLines(out, prom_fa)
+}
+
 print(data.frame(file = list.files("data/s1"), kB = round(file.size(list.files("data/s1", full.names = TRUE)) / 1024, 1)))

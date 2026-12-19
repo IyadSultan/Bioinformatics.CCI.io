@@ -173,7 +173,7 @@ This file is R Markdown: text in markdown, code in chunks, and inline code such 
 "the cohort has `r nrow(ds)` patients". Knit it and the number is computed, not typed.
 Quarto (`.qmd`) uses the same idea with `#| echo: false` style chunk options.
 
-# Block 5 · Statistics and survival (55–90 min)
+# Block 5 · Statistics and survival (55–80 min)
 
 ## 5.1 Clean Stage: look at the mess first
 
@@ -308,7 +308,7 @@ cox.zph(fit_cox)    # p < 0.05 for a variable = its hazard ratio changes over ti
 names(survfit(Surv(efs_months, Event) ~ Stage, data = ds)$strata)
 ```
 
-# Block 7 · biomaRt: Ensembl IDs and genes on chromosome 20 (105–125 min)
+# Block 7 · biomaRt: Ensembl IDs and genes on chromosome 20 (95–115 min)
 
 ```{r biomart-connect}
 # PROMPT: "With biomaRt, connect to the Ensembl human genes mart and convert these
@@ -359,7 +359,7 @@ round(median(chr20$length))                           # median is much smaller: 
 head(sort(table(chr20$gene_biotype), decreasing = TRUE), 5)
 ```
 
-# Block 9 · Biostrings: genomes, proteins, alignment (130–165 min)
+# Block 9 · Biostrings: genomes, proteins, alignment (120–155 min)
 
 ## 9.1 SARS-CoV-2 reference genome
 
@@ -456,6 +456,53 @@ tree <- ape::nj(d)
 plot(ape::root(tree, outgroup = "zebrafish_P79734", resolve.root = TRUE), cex = 0.9)
 ```
 
+# Block 9b · Motifs: where does p53 bind? (155–165 min)
+
+```{r motifs, fig.height = 2.5}
+# PROMPT: "Read the JASPAR TP53 count matrix data/s1/MA0106.3_TP53.jaspar. Add a pseudocount
+#          of 1, turn it into a probability matrix and a log2-odds position weight matrix
+#          (background 25% per base), and draw the sequence logo with ggseqlogo. Then scan both
+#          strands of the 12 promoters in data/s1/p53_promoters.fasta (3 kb upstream to 2 kb
+#          downstream of each TSS) with Biostrings::matchPWM. Keep sites scoring at least 85%
+#          of the way from the worst to the best possible score, and report per gene the number
+#          of sites, the best relative score and its position relative to the TSS."
+library(Biostrings)
+library(ggseqlogo)
+x   <- readLines("data/s1/MA0106.3_TP53.jaspar")[-1]           # line 1 is the header
+pfm <- t(sapply(x, function(l) as.integer(strsplit(trimws(gsub(".*\\[|\\]", "", l)), " +")[[1]])))
+dimnames(pfm) <- list(c("A", "C", "G", "T"), NULL)
+ppm <- prop.table(pfm + 1, 2)            # counts -> probabilities (each column sums to 1)
+pwm <- log2(ppm / 0.25)                  # log-odds: > 0 = more often than chance
+round(pwm[, 1:6], 2)
+ggseqlogo(ppm) + ggplot2::ggtitle("TP53 binding motif (JASPAR MA0106.3)")
+
+prom <- readDNAStringSet("data/s1/p53_promoters.fasta")
+names(prom) <- sub(" .*", "", names(prom))
+lo <- minScore(pwm); hi <- maxScore(pwm)
+scan_one <- function(s, cut = 0.85) {
+  f <- matchPWM(pwm, s, min.score = lo + cut * (hi - lo), with.score = TRUE)
+  r <- matchPWM(reverseComplement(pwm), s, min.score = lo + cut * (hi - lo), with.score = TRUE)
+  d <- data.frame(pos = c(start(f), start(r)) - 3001,             # 3001 = the TSS
+                  site = c(as.character(f), as.character(r)),
+                  rel = (c(mcols(f)$score, mcols(r)$score) - lo) / (hi - lo))
+  d <- d[order(-d$rel), ]; d[!duplicated(d$pos), ]             # a palindromic site scores on both strands: count once
+}
+hits <- lapply(prom, scan_one)
+p53_targets <- c("CDKN1A", "MDM2", "BAX", "GADD45A", "BBC3", "RRM2B")
+data.frame(gene  = names(hits),
+           group = ifelse(names(hits) %in% p53_targets, "p53 target", "control"),
+           sites = sapply(hits, nrow),
+           best  = sapply(hits, function(d) if (nrow(d)) round(100 * max(d$rel), 1) else NA),
+           pos   = sapply(hits, function(d) if (nrow(d)) d$pos[which.max(d$rel)] else NA),
+           row.names = NULL)
+hits$CDKN1A
+
+# How many sites would random DNA of the same composition give? Shuffle each promoter.
+set.seed(1)
+shuffled <- DNAStringSet(lapply(prom, function(s) s[sample(length(s))]))
+sum(sapply(lapply(shuffled, scan_one), nrow))
+```
+
 # Block 10 · Genomic data ethics (165–175 min)
 
 No code. Read the page section, then answer in two lines: which column in today's CSV
@@ -470,7 +517,9 @@ anonymised.
 | 5 Survival | | | |
 | 7 biomaRt | | | |
 | 9 Biostrings | | | |
+| 9b Motifs | | | |
 | Bonus assembly | | | |
+| Bonus 2 motif discovery | | | |
 
 # Bonus · Assemble a genome from reads (take-home, about 30 min)
 
@@ -570,6 +619,66 @@ sapply(c(k9 = 9, k13 = 13, k21 = 21, k31 = 31), function(k) {
   ctg <- assemble(reads, k = k)
   c(contigs = length(ctg), longest = max(width(ctg)), N50 = n50(width(ctg)))
 })
+```
+
+# Bonus 2 · Discover a motif nobody told you about (take-home, about 30 min)
+
+```{r bonus-motif-discovery, fig.height = 3.5}
+# PROMPT: "In R, simulate 20 random DNA sequences of 200 bases (fixed seed) and hide one TP53
+#          site in each, drawn letter by letter from the JASPAR TP53 probabilities (ppm). Then,
+#          without telling the program what the motif is, find it with a Gibbs sampler of
+#          width 10: start at random positions, repeatedly remove one sequence, build a profile
+#          from the others, and resample that sequence's position in proportion to how well
+#          each window fits the profile. Run 8 random restarts, keep the best, report how many
+#          of the found positions fall inside the hidden sites, draw the logo, and repeat on
+#          shuffled sequences as a negative control."
+set.seed(42)
+n <- 20; L <- 200; w_site <- ncol(ppm)
+planted <- integer(n)
+seqs <- DNAStringSet(sapply(1:n, function(i) {
+  bg   <- sample(c("A", "C", "G", "T"), L, replace = TRUE)
+  site <- apply(ppm, 2, function(p) sample(c("A", "C", "G", "T"), 1, prob = p))
+  planted[i] <<- sample(1:(L - w_site + 1), 1)
+  bg[planted[i]:(planted[i] + w_site - 1)] <- site
+  paste(bg, collapse = "")
+}))
+seqs[1:3]
+
+gibbs <- function(seqs, w = 10, iters = 600, seed = 1) {
+  set.seed(seed)
+  S <- lapply(as.character(seqs), function(s) match(strsplit(s, "")[[1]], c("A", "C", "G", "T")))
+  n <- length(S)
+  pos <- sapply(S, function(s) sample(1:(length(s) - w + 1), 1))      # random start
+  profile <- function(use) {                                            # 4 x w probabilities
+    sites <- sapply(use, function(j) S[[j]][pos[j]:(pos[j] + w - 1)])
+    sapply(1:w, function(k) (tabulate(sites[k, ], 4) + 0.5) / (length(use) + 2))
+  }
+  window_scores <- function(s, P) {                                     # log-odds of every window
+    starts <- 1:(length(s) - w + 1)
+    rowSums(sapply(1:w, function(k) log2(P[cbind(s[starts + k - 1], k)] / 0.25)))
+  }
+  for (it in 1:iters) {
+    i  <- sample(1:n, 1)
+    ll <- window_scores(S[[i]], profile(setdiff(1:n, i)))
+    pos[i] <- sample(seq_along(ll), 1, prob = 2^(ll - max(ll)))         # better fit = more likely
+  }
+  P <- profile(1:n)
+  list(pos = pos, P = `rownames<-`(P, c("A", "C", "G", "T")),
+       score = sum(sapply(1:n, function(j) window_scores(S[[j]], P)[pos[j]])))
+}
+runs <- lapply(1:8, function(s) gibbs(seqs, seed = s))
+round(sapply(runs, `[[`, "score"))                                      # restarts differ
+best <- runs[[which.max(sapply(runs, `[[`, "score"))]]
+paste(rownames(best$P)[apply(best$P, 2, which.max)], collapse = "")     # consensus
+sum(best$pos >= planted & best$pos + 9 <= planted + w_site - 1)         # found inside the hidden site
+info_bits <- function(P) round(sum(2 + colSums(P * log2(P))), 1)        # 0 = random, 20 = perfect
+info_bits(best$P)
+ggseqlogo(list(found = best$P, JASPAR = ppm))
+
+# Negative control: the same letters, shuffled, so there is no motif to find.
+shuffled_seqs <- DNAStringSet(lapply(seqs, function(s) s[sample(length(s))]))
+ctrl <- lapply(1:8, function(s) gibbs(shuffled_seqs, seed = s))
+info_bits(ctrl[[which.max(sapply(ctrl, `[[`, "score"))]]$P)
 ```
 
 ```{r session-info}
