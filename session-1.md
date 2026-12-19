@@ -17,7 +17,8 @@ Today you start from a table of patients and end with protein sequences. By the 
 | 90–95 | **E2 Biological databases** | film |
 | 95–115 | biomaRt: Ensembl ID ↔ symbol (MMR genes); genes on chr20 challenge; ENCODE/GENCODE and GO | hands-on |
 | 115–120 | **E3 Sequence alignment & BLAST** | film |
-| 120–155 | Biostrings: SARS-CoV-2 genome and TP53; frequencies, GC, palindromes, translate; `pwalign`; k-mers with stringr; MSA + tree | hands-on |
+| 120–145 | Biostrings: SARS-CoV-2 genome and TP53; frequencies, GC, palindromes, translate; `pwalign`; k-mers with stringr; MSA + tree | hands-on |
+| 145–155 | **BLAST**: identify a mystery sequence (a BCR::ABL1 fusion junction) with NCBI BLAST from R; E-value and bit score | hands-on |
 | 155–165 | **Motifs**: the TP53 binding site as a position weight matrix and logo; scan p53 target promoters with `matchPWM` | hands-on |
 | 165–175 | Genomic data ethics in 10 minutes | talk |
 | 175–180 | Verification log | |
@@ -431,7 +432,7 @@ Open [ensembl.org](https://www.ensembl.org), search ENSG00000076242 and confirm 
 
 {% include film.html id="E3" %}
 
-<div class="bx-block" id="b1-9"><span class="t">120–155 min</span> <span class="pill hands">Hands-on</span>
+<div class="bx-block" id="b1-9"><span class="t">120–145 min</span> <span class="pill hands">Hands-on</span>
 <h2>Biostrings: genomes, proteins and alignment</h2></div>
 
 Biostrings stores sequences as `DNAStringSet` and `AAStringSet` objects, which are much faster than plain text for genome-sized strings. We start with the SARS-CoV-2 reference genome (RefSeq NC_045512.2, 29,903 bases), small enough to explore in full. GC content, dinucleotide counts and palindromes (sequences equal to their own reverse complement, often restriction or binding sites) are the first descriptive statistics of any sequence. Translating the spike gene gives the protein targeted by the mRNA vaccines; the D614G change at position 614 was the first variant to spread worldwide. Then we compare human and mouse TP53, the most frequently mutated gene in human cancer. A global alignment with the BLOSUM62 scoring matrix lines up both proteins end to end; percent identity tells you how conserved p53 is, which is why mouse models of TP53 loss are informative. A multiple alignment of seven species then gives a tree that should match what you know of evolution. (The 2021 version downloaded the genome with `biomartr`; we now fetch the single FASTA directly from NCBI in `r/data_s1.R`, which is faster and has fewer moving parts.)
@@ -573,6 +574,94 @@ plot(ape::root(tree, outgroup = "zebrafish_P79734", resolve.root = TRUE), cex = 
 
 <div class="bx-check" markdown="1">
 Does the tree make biological sense? Mouse and rat should pair, human should sit with the other mammals, and chicken, frog and zebrafish should branch off further out. Human-to-mouse distance (0.23) should be close to 1 minus the pairwise identity you computed above.
+</div>
+
+<div class="bx-block" id="b1-blast"><span class="t">145–155 min</span> <span class="pill hands">Hands-on</span>
+<h2>BLAST: what is this sequence?</h2></div>
+
+Pairwise alignment answers "how similar are these two sequences?". **BLAST** answers a different question: "here is one sequence; what in the whole database looks like it?". Instead of aligning against every one of millions of entries, BLAST finds short exact words (seeds) shared with the query, then extends only those into local alignments. Each hit comes with a **bit score** (higher = better alignment) and an **E-value**: the number of hits this good you would expect by chance in a database this size. An E-value of 1e-20 means "not chance"; an E-value of 1 means "could be noise". Use blastn for DNA and RNA, blastp for proteins.
+
+The query below is a 120-base "mystery" sequence of the kind a molecular lab might sequence from a leukaemia sample. We send it to NCBI's BLAST servers from R through the URL API, the same service as the web page, and ask which human RefSeq transcripts it matches. NCBI's queue usually takes 30–90 seconds; if it is slow, the code reads a saved copy of the result.
+
+<div class="bx-prompt" markdown="1">
+Prompt
+```text
+In R with httr2, send this 120-base mystery sequence to NCBI BLAST (blastn, megablast, database refseq_rna, Homo sapiens only) through the URL API: submit with CMD=Put, wait until the status is READY (check no more than every 30 s), then download the hits as a table (FORMAT_TYPE=Text, ALIGNMENT_VIEW=Tabular). Add each hit's title with NCBI esummary and plot which part of the query each hit covers. If NCBI does not answer within 3 minutes, read the saved result data/s1/blast_mystery.tsv instead.
+```
+</div>
+
+<details markdown="1"><summary>Reference code (tested, about 40 seconds, most of it waiting for NCBI)</summary>
+
+```r
+# PROMPT: "In R with httr2, send this 120-base mystery sequence to NCBI BLAST (blastn,
+#          megablast, database refseq_rna, Homo sapiens only) through the URL API: submit
+#          with CMD=Put, wait until the status is READY (check no more than every 30 s),
+#          then download the hits as a table (FORMAT_TYPE=Text, ALIGNMENT_VIEW=Tabular).
+#          Add each hit's title with NCBI esummary and plot which part of the query each
+#          hit covers. If NCBI does not answer within 3 minutes, read the saved result
+#          data/s1/blast_mystery.tsv instead."
+library(httr2)
+mystery <- paste0("GGCTCTATGGGTTTCTGAATGTCATCGTCCACTCAGCCACTGGATTTAAGCAGAGTTCAA",
+                  "AAGCCCTTCAGCGGCCAGTAGCATCTGACTTTGAGCCTCAGGGTCTGAGTGAAGCCGCTC")
+blast_url <- "https://blast.ncbi.nlm.nih.gov/Blast.cgi"
+fields <- c("query", "subject", "identity", "length", "mismatches", "gaps",
+            "q_start", "q_end", "s_start", "s_end", "evalue", "bitscore")
+
+blast_ncbi <- function(seq, max_wait = 180) {
+  put <- request(blast_url) |>
+    req_body_form(CMD = "Put", PROGRAM = "blastn", MEGABLAST = "on", DATABASE = "refseq_rna",
+                  ENTREZ_QUERY = "Homo sapiens[organism]", QUERY = seq, TOOL = "cci_course") |>
+    req_perform() |> resp_body_string()
+  rid <- regmatches(put, regexpr("(?<=RID = )\\S+", put, perl = TRUE))   # request ID
+  message("RID ", rid, ": waiting for NCBI")
+  t0 <- Sys.time()
+  repeat {
+    Sys.sleep(30)                                     # NCBI asks: poll no more than every 30-60 s
+    info <- request(blast_url) |>
+      req_url_query(CMD = "Get", FORMAT_OBJECT = "SearchInfo", RID = rid) |>
+      req_perform() |> resp_body_string()
+    if (grepl("Status=READY", info)) break
+    if (as.numeric(difftime(Sys.time(), t0, units = "secs")) > max_wait) stop("NCBI is slow")
+  }
+  txt <- request(blast_url) |>
+    req_url_query(CMD = "Get", FORMAT_TYPE = "Text", ALIGNMENT_VIEW = "Tabular", RID = rid) |>
+    req_perform() |> resp_body_string()
+  rows <- grep("^Query_", strsplit(txt, "\n")[[1]], value = TRUE)          # one line per hit
+  read.delim(text = rows, header = FALSE, col.names = fields)
+}
+
+hits <- tryCatch(blast_ncbi(mystery),
+                 error = function(e) { message("Using the saved result: ", conditionMessage(e))
+                                       read.delim("data/s1/blast_mystery.tsv") })
+
+# Titles for the accession numbers, from NCBI E-utilities
+summ <- request("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi") |>
+  req_url_query(db = "nuccore", id = paste(unique(hits$subject), collapse = ","), retmode = "json") |>
+  req_perform() |> resp_body_json()
+titles <- sapply(summ$result[unlist(summ$result$uids)], function(x) c(x$accessionversion, x$title))
+hits$title <- titles[2, match(hits$subject, titles[1, ])]
+hits$gene  <- ifelse(grepl("\\(BCR\\)", hits$title), "BCR",
+                     ifelse(grepl("\\(ABL1\\)", hits$title), "ABL1", "other"))
+hits[, c("subject", "gene", "identity", "q_start", "q_end", "s_start", "s_end", "evalue", "bitscore")]
+substr(unique(hits$title), 1, 90)
+
+ggplot(hits, aes(x = q_start, xend = q_end, y = subject, yend = subject, colour = gene)) +
+  geom_segment(linewidth = 5) +
+  scale_colour_manual(values = c(BCR = "#0072B5", ABL1 = "#BC3C29", other = "grey60")) +
+  geom_vline(xintercept = 60.5, linetype = 2) +
+  labs(x = "Position in the mystery sequence (1-120)", y = NULL,
+       title = "Which part of the query does each hit cover?")
+```
+</details>
+
+<div class="bx-check" markdown="1">
+**Check:**
+- **No single transcript covers the whole query.** Bases 1–61 match *BCR* (NM_004327.4, 100% identity, E = 5e-24) and bases 61–120 match *ABL1* (NM_005157.6, E = 2e-23). The mystery sequence is the junction of the **BCR::ABL1** fusion (BCR exon 14 joined to ABL1 exon 2, the "e14a2" or "b3a2" transcript) made by the Philadelphia chromosome t(9;22) in chronic myeloid leukaemia and Ph-positive ALL. Imatinib targets the protein it makes. A normal reference has no fusion, so BLAST can only report the two halves.
+- **Base 61 is counted twice.** BCR exon 14 ends in A and ABL1 exon 2 starts with A, so that one base fits both genes. Real fusion callers report the breakpoint with this kind of uncertainty.
+- **The grey hits** are a predicted non-coding RNA (LOC107985554) that overlaps BCR on the opposite strand: look at `s_start` > `s_end`. Not every hit is biologically relevant; read the title.
+- **Compare with the web page:** paste the sequence into [blastn](https://blast.ncbi.nlm.nih.gov/Blast.cgi?PAGE_TYPE=BlastSearch&PROGRAM=blastn), database "RefSeq RNA", organism *Homo sapiens*. The top hits and E-values should be the same.
+
+**Trap:** AI assistants often write `rBLAST` code for this. rBLAST runs BLAST on your own computer, so it needs BLAST+ installed and a database downloaded (gigabytes for human RefSeq). Ask for "the NCBI BLAST URL API with httr2" instead.
 </div>
 
 <div class="bx-block" id="b1-motif"><span class="t">155–165 min</span> <span class="pill hands">Hands-on</span>

@@ -84,4 +84,15 @@ if (!file.exists(prom_fa)) {
   writeLines(out, prom_fa)
 }
 
+# 5. Saved NCBI BLAST result for the Block 9a mystery sequence (used only if NCBI is slow in class).
+#    Produced 2026-12-19 by blastn megablast against refseq_rna, Homo sapiens.
+if (!file.exists("data/s1/blast_mystery.tsv")) writeLines(c(
+  "query\tsubject\tidentity\tlength\tmismatches\tgaps\tq_start\tq_end\ts_start\ts_end\tevalue\tbitscore",
+  "Query_2346517\tNM_004327.4\t100\t61\t0\t0\t1\t61\t3175\t3235\t5.45e-24\t113",
+  "Query_2346517\tNM_021574.3\t100\t61\t0\t0\t1\t61\t3175\t3235\t5.45e-24\t113",
+  "Query_2346517\tNM_005157.6\t100\t60\t0\t0\t61\t120\t273\t332\t1.96e-23\t111",
+  "Query_2346517\tXR_007090492.1\t100\t60\t0\t0\t1\t60\t175\t116\t1.96e-23\t111",
+  "Query_2346517\tXR_001755448.2\t100\t60\t0\t0\t1\t60\t175\t116\t1.96e-23\t111",
+  "Query_2346517\tNM_007313.3\t100\t60\t0\t0\t61\t120\t1414\t1473\t1.96e-23\t111"), "data/s1/blast_mystery.tsv")
+
 print(data.frame(file = list.files("data/s1"), kB = round(file.size(list.files("data/s1", full.names = TRUE)) / 1024, 1)))

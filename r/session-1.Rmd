@@ -359,7 +359,7 @@ round(median(chr20$length))                           # median is much smaller: 
 head(sort(table(chr20$gene_biotype), decreasing = TRUE), 5)
 ```
 
-# Block 9 · Biostrings: genomes, proteins, alignment (120–155 min)
+# Block 9 · Biostrings: genomes, proteins, alignment (120–145 min)
 
 ## 9.1 SARS-CoV-2 reference genome
 
@@ -456,6 +456,69 @@ tree <- ape::nj(d)
 plot(ape::root(tree, outgroup = "zebrafish_P79734", resolve.root = TRUE), cex = 0.9)
 ```
 
+# Block 9a · BLAST: what is this sequence? (145–155 min)
+
+```{r blast, fig.height = 3}
+# PROMPT: "In R with httr2, send this 120-base mystery sequence to NCBI BLAST (blastn,
+#          megablast, database refseq_rna, Homo sapiens only) through the URL API: submit
+#          with CMD=Put, wait until the status is READY (check no more than every 30 s),
+#          then download the hits as a table (FORMAT_TYPE=Text, ALIGNMENT_VIEW=Tabular).
+#          Add each hit's title with NCBI esummary and plot which part of the query each
+#          hit covers. If NCBI does not answer within 3 minutes, read the saved result
+#          data/s1/blast_mystery.tsv instead."
+library(httr2)
+mystery <- paste0("GGCTCTATGGGTTTCTGAATGTCATCGTCCACTCAGCCACTGGATTTAAGCAGAGTTCAA",
+                  "AAGCCCTTCAGCGGCCAGTAGCATCTGACTTTGAGCCTCAGGGTCTGAGTGAAGCCGCTC")
+blast_url <- "https://blast.ncbi.nlm.nih.gov/Blast.cgi"
+fields <- c("query", "subject", "identity", "length", "mismatches", "gaps",
+            "q_start", "q_end", "s_start", "s_end", "evalue", "bitscore")
+
+blast_ncbi <- function(seq, max_wait = 180) {
+  put <- request(blast_url) |>
+    req_body_form(CMD = "Put", PROGRAM = "blastn", MEGABLAST = "on", DATABASE = "refseq_rna",
+                  ENTREZ_QUERY = "Homo sapiens[organism]", QUERY = seq, TOOL = "cci_course") |>
+    req_perform() |> resp_body_string()
+  rid <- regmatches(put, regexpr("(?<=RID = )\\S+", put, perl = TRUE))   # request ID
+  message("RID ", rid, ": waiting for NCBI")
+  t0 <- Sys.time()
+  repeat {
+    Sys.sleep(30)                                     # NCBI asks: poll no more than every 30-60 s
+    info <- request(blast_url) |>
+      req_url_query(CMD = "Get", FORMAT_OBJECT = "SearchInfo", RID = rid) |>
+      req_perform() |> resp_body_string()
+    if (grepl("Status=READY", info)) break
+    if (as.numeric(difftime(Sys.time(), t0, units = "secs")) > max_wait) stop("NCBI is slow")
+  }
+  txt <- request(blast_url) |>
+    req_url_query(CMD = "Get", FORMAT_TYPE = "Text", ALIGNMENT_VIEW = "Tabular", RID = rid) |>
+    req_perform() |> resp_body_string()
+  rows <- grep("^Query_", strsplit(txt, "\n")[[1]], value = TRUE)          # one line per hit
+  read.delim(text = rows, header = FALSE, col.names = fields)
+}
+
+hits <- tryCatch(blast_ncbi(mystery),
+                 error = function(e) { message("Using the saved result: ", conditionMessage(e))
+                                       read.delim("data/s1/blast_mystery.tsv") })
+
+# Titles for the accession numbers, from NCBI E-utilities
+summ <- request("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi") |>
+  req_url_query(db = "nuccore", id = paste(unique(hits$subject), collapse = ","), retmode = "json") |>
+  req_perform() |> resp_body_json()
+titles <- sapply(summ$result[unlist(summ$result$uids)], function(x) c(x$accessionversion, x$title))
+hits$title <- titles[2, match(hits$subject, titles[1, ])]
+hits$gene  <- ifelse(grepl("\\(BCR\\)", hits$title), "BCR",
+                     ifelse(grepl("\\(ABL1\\)", hits$title), "ABL1", "other"))
+hits[, c("subject", "gene", "identity", "q_start", "q_end", "s_start", "s_end", "evalue", "bitscore")]
+substr(unique(hits$title), 1, 90)
+
+ggplot(hits, aes(x = q_start, xend = q_end, y = subject, yend = subject, colour = gene)) +
+  geom_segment(linewidth = 5) +
+  scale_colour_manual(values = c(BCR = "#0072B5", ABL1 = "#BC3C29", other = "grey60")) +
+  geom_vline(xintercept = 60.5, linetype = 2) +
+  labs(x = "Position in the mystery sequence (1-120)", y = NULL,
+       title = "Which part of the query does each hit cover?")
+```
+
 # Block 9b · Motifs: where does p53 bind? (155–165 min)
 
 ```{r motifs, fig.height = 2.5}
@@ -517,6 +580,7 @@ anonymised.
 | 5 Survival | | | |
 | 7 biomaRt | | | |
 | 9 Biostrings | | | |
+| 9a BLAST | | | |
 | 9b Motifs | | | |
 | Bonus assembly | | | |
 | Bonus 2 motif discovery | | | |
