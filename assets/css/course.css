@@ -44,3 +44,5 @@ table { font-size:.88rem; }
 table td:first-child { white-space:nowrap; font-family:ui-monospace,Menlo,monospace; }
 .bx-prompt pre, details pre { padding-top: 1.9rem !important; }
 .bx-copy-btn { right: 1.4rem; }
+.bx-play-btn { margin-left:.6rem; font-size:.78rem; font-weight:700; color:#fff; background:var(--teal); border:0; border-radius:999px; padding:.2rem .75rem; cursor:pointer; }
+.bx-play-btn:hover, .bx-play-btn:focus-visible { background:var(--ink); }
