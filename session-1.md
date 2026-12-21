@@ -358,6 +358,8 @@ Before you run any AI survival code, run `str(ds)` and `table(ds$stage)`. Do the
 
 {% include film.html id="E2" %}
 
+**Slides: a guided tour of 12 databases.** One gene, *MLH1* (Lynch syndrome), followed through NCBI Gene, RefSeq, dbSNP, ClinVar, OMIM, GEO, SRA, Ensembl, the UCSC Genome Browser, UniProt, PDB and AlphaFold DB. Each slide shows the live page with the parts that matter boxed and numbered, explains them, and links to the page. Download: [PowerPoint (15 slides)]({{ "/assets/slides/E2_biological_databases.pptx" | relative_url }}) · [PDF]({{ "/assets/slides/E2_biological_databases.pdf" | relative_url }}). Screenshots taken on 21 December 2026; the live pages may have changed since.
+
 <div class="bx-block" id="b1-7"><span class="t">95–115 min</span> <span class="pill hands">Hands-on</span>
 <h2>biomaRt: from Ensembl IDs to gene symbols</h2></div>
 
