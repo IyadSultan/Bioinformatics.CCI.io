@@ -9,7 +9,7 @@ pkgs <- c(
   "ShortRead", "Rqc", "Rbowtie", "Rsamtools", "GenomicAlignments", "pasillaBamSubset",
   "GenomicRanges", "rtracklayer", "VariantAnnotation", "snpStats", "qqman", "HardyWeinberg",
   # Session 3: RNA-seq, enrichment, methylation
-  "GEOquery", "DESeq2", "apeglm", "EnhancedVolcano", "edgeR", "pheatmap",
+  "GEOquery", "DESeq2", "limma", "apeglm", "EnhancedVolcano", "edgeR", "pheatmap",
   "FactoMineR", "factoextra", "gprofiler2", "minfi", "minfiData",
   "IlluminaHumanMethylation450kanno.ilmn12.hg19",
   # Session 4: cancer genomics, structure, AI

@@ -1,6 +1,7 @@
 # data_s3.R — download and cache Session 3 data into data/s3/ (idempotent).
 # Run from the repo root:  Rscript r/data_s3.R
-# Total size: about 3 MB (GEO series matrices + raw counts + cached g:Profiler results).
+# Total size: about 21 MB (GEO series matrices + raw counts + cached g:Profiler results,
+# plus 18 MB for the take-home microarray bonus: GSE32323 and the GPL570 annotation).
 # The methylation part uses minfiData, which is an installed package (no download).
 
 suppressPackageStartupMessages({
@@ -59,6 +60,10 @@ if (!file.exists(gost_cache)) {
                date    = Sys.Date()),
           gost_cache)
 }
+
+# 4. Bonus: microarray series GSE32323 (9.7 MB) and the GPL570 probe annotation (8.5 MB)
+if (!file.exists("data/s3/GSE32323_series_matrix.txt.gz")) getGEO("GSE32323", destdir = "data/s3", getGPL = FALSE)
+if (!file.exists("data/s3/GPL570.annot.gz")) getGEO("GPL570", destdir = "data/s3", AnnotGPL = TRUE)
 
 cat("Session 3 data ready in data/s3/:\n")
 print(file.info(list.files("data/s3", full.names = TRUE))[, "size", drop = FALSE])

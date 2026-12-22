@@ -40,6 +40,8 @@ GEO (Gene Expression Omnibus) stores two things for each study: a **series matri
 
 Lynch syndrome is caused by an inherited mutation in one copy of a mismatch-repair gene. In the normal mucosa of a carrier, every cell is heterozygous (**HET**). The FAP patients have an inherited *APC* mutation and normal mismatch repair (**WT**). The question the 2021 class asked is whether normal-looking colon from the two groups already differs in gene expression.
 
+**Ready-made files.** If GEO is down, or you want to check your numbers, the processed outputs of this block and the DESeq2 block are on the site: the count matrix (45 normal-mucosa samples), the cleaned sample table and the DESeq2 results (247 genes at FDR 0.05). See the [README]({{ "/assets/data/geo/README.md" | relative_url }}) or download directly: [counts]({{ "/assets/data/geo/GSE153385_normal_mucosa_counts.csv.gz" | relative_url }}) · [samples]({{ "/assets/data/geo/GSE153385_normal_mucosa_samples.csv" | relative_url }}) · [DESeq2 results]({{ "/assets/data/geo/GSE153385_DESeq2_HET_vs_WT.csv" | relative_url }}).
+
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
@@ -624,3 +626,109 @@ Add today's entries to your verification log (the same file as Sessions 1–2). 
 - Read the DESeq2 vignette section on `lfcShrink` and explain in two sentences why *FOSB* shrank and *SLC51A* did not.
 - methylKit tutorial (bisulfite sequencing), book chapter 8.
 - Bring a GEO accession from your own field for Session 4's capstone brief.
+
+<div class="bx-block" id="b3-bonus"><span class="t">Bonus · take-home, about 30 min</span> <span class="pill hands">Hands-on</span>
+<h2>Bonus: a GEO microarray with limma (colorectal cancer vs matched normal)</h2></div>
+
+GSE153385 was RNA-seq: counts in a separate file, analysed with DESeq2. Most of GEO's older data, and many studies you will meet in papers, are **microarrays**. These measure light intensity from probes on a chip, not counts. The series matrix holds the values, usually already normalised and on a log2 scale, and the standard tool is **limma** (linear models with "borrowed" variance across genes).
+
+[GSE32323](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE32323) is small and clinical: tumour and adjacent normal colon from the same 17 patients, on the Affymetrix HG-U133 Plus 2.0 chip (platform GPL570), plus 5 colorectal cancer cell lines with and without the demethylating drug 5-aza-deoxycytidine. Three things differ from the RNA-seq workflow:
+
+1. **Check the scale before you transform.** Values from 1 to 15 are already log2. AI code often adds `log2()` again; the result still runs, and the fold changes are wrong.
+2. **Rows are probe sets, not genes.** GPL570 has 54,675 probe sets: 9,557 have no gene symbol and 2,214 map to more than one gene (`TRIM59///IFT80`). Some genes have several probe sets.
+3. **The samples are paired.** Two samples from one patient are not independent. Put the patient in the design (`~ patient + tissue`), the microarray version of a paired t-test.
+
+<div class="bx-prompt" markdown="1">
+Prompt
+```text
+Using GEOquery, download the microarray series GSE32323 (colorectal cancer and matched normal colon, Affymetrix HG-U133 Plus 2.0) without the platform file. Check whether the values are already on a log2 scale. Build a sample table with patient and tissue (normal/cancer) parsed from the titles, drop the cell lines, and with limma fit a paired design (~ patient + tissue). Give the number of probes up and down at FDR 0.05 and |log2FC| > 1, then the top 10 with gene symbols from the GPL570 annotation. Compare with an unpaired design (~ tissue).
+```
+</div>
+
+<details markdown="1"><summary>Reference code (tested, about 20 seconds; downloads 18 MB the first time, or run <code>r/data_s3.R</code> beforehand)</summary>
+
+```r
+# PROMPT: "Using GEOquery, download the microarray series GSE32323 (colorectal cancer and
+#          matched normal colon, Affymetrix HG-U133 Plus 2.0) without the platform file.
+#          Check whether the values are already on a log2 scale. Build a sample table with
+#          patient and tissue (normal/cancer) parsed from the titles, drop the cell lines,
+#          and with limma fit a paired design (~ patient + tissue). Give the number of probes
+#          up and down at FDR 0.05 and |log2FC| > 1, then the top 10 with gene symbols from
+#          the GPL570 annotation. Compare with an unpaired design (~ tissue)."
+library(GEOquery)
+library(limma)
+library(dplyr)
+library(stringr)
+
+gse <- getGEO("GSE32323", destdir = "data/s3", getGPL = FALSE)[[1]]
+dim(gse)                                 # this time the series matrix HAS values
+ex <- exprs(gse)
+round(quantile(ex, c(0, 0.5, 0.99, 1)), 1)   # max about 15: already log2 (RMA). Do not log again.
+
+samples <- pData(gse) |>
+  transmute(gsm = geo_accession, title,
+            patient = str_extract(title, "(?<=patient )\\d+"),
+            tissue  = factor(str_extract(title, "normal|cancer"), levels = c("normal", "cancer")))
+tissue_samples <- filter(samples, !is.na(patient))   # 34 tissues; the 10 cell lines go
+table(tissue_samples$tissue)
+all(table(tissue_samples$patient) == 2)              # every patient: one normal, one cancer
+
+x <- ex[, tissue_samples$gsm]
+design_paired <- model.matrix(~ factor(patient) + tissue, data = tissue_samples)
+fit <- eBayes(lmFit(x, design_paired))
+summary(decideTests(fit, lfc = 1)[, "tissuecancer"])
+
+# Probe -> gene: Affymetrix rows are probe sets, not genes.
+gpl <- getGEO("GPL570", destdir = "data/s3", AnnotGPL = TRUE)
+ann <- Table(gpl)[, c("ID", "Gene symbol")]
+names(ann) <- c("probe", "symbol")
+c(probes = nrow(ann), no_symbol = sum(ann$symbol == ""),
+  several_genes = sum(str_detect(ann$symbol, "///")))
+
+top <- topTable(fit, coef = "tissuecancer", number = Inf)
+top$symbol <- ann$symbol[match(rownames(top), ann$probe)]
+head(top[, c("symbol", "logFC", "AveExpr", "adj.P.Val")], 10)
+
+# Unpaired: same data, ignoring that the two samples come from the same person.
+fit_unpaired <- eBayes(lmFit(x, model.matrix(~ tissue, data = tissue_samples)))
+c(paired   = sum(topTable(fit, coef = "tissuecancer", number = Inf)$adj.P.Val < 0.05),
+  unpaired = sum(topTable(fit_unpaired, coef = "tissuecancer", number = Inf)$adj.P.Val < 0.05))
+c(paired = fit$df.residual[1], unpaired = fit_unpaired$df.residual[1])
+```
+
+</details>
+
+What to see: 1,755 probe sets up and 1,678 down in cancer (FDR 0.05, |log2FC| > 1). The top genes are classic colorectal cancer genes: *CLDN1* and *MYC* up, *GCNT2* and *MMP28* down. Here pairing changes little (17,891 vs 18,181 probes at FDR 0.05) because tumour and normal colon differ hugely and the paired model has half the residual degrees of freedom (16 vs 32). With subtler effects, such as before and after treatment, pairing is often what makes a result appear. Use the design that matches how the samples were collected, not the one that gives more genes.
+
+<div class="bx-prompt" markdown="1">
+Prompt
+```text
+Plot CDH3 (probe 203256_at) for the 17 patients as normal -> cancer lines, one line per patient. Then, from the cell lines in GSE32323, show the MLH1 probe (202520_s_at) for each line, control and after 5-aza-deoxycytidine.
+```
+</div>
+
+<details markdown="1"><summary>Reference code (tested; uses the objects from the previous chunk)</summary>
+
+```r
+# PROMPT: "Plot CDH3 (probe 203256_at) for the 17 patients as normal -> cancer lines, one
+#          line per patient. Then, from the cell lines in GSE32323, show the MLH1 probe
+#          (202520_s_at) for each line, control and after 5-aza-deoxycytidine."
+library(ggplot2)
+cdh3 <- data.frame(tissue_samples, value = x["203256_at", tissue_samples$gsm])
+ggplot(cdh3, aes(tissue, value, group = patient)) +
+  geom_line(colour = "grey60") + geom_point(aes(colour = tissue), size = 2.5) +
+  labs(y = "CDH3 expression (log2)", x = NULL, title = "CDH3: each line is one patient") +
+  theme_minimal() + theme(legend.position = "none")
+
+cells <- filter(samples, is.na(patient)) |>
+  mutate(line = word(title, 1), treatment = ifelse(str_detect(title, "5aza"), "5-aza", "control"),
+         MLH1 = round(ex["202520_s_at", gsm], 1))
+tidyr::pivot_wider(cells, id_cols = line, names_from = treatment, values_from = MLH1)
+```
+
+</details>
+
+What to see: *CDH3* rises in every one of the 17 patients, which is the point of a paired plot. In the cell lines, *MLH1* is high in four and nearly silent in **RKO** (2.4 on the log2 scale against 7–9 for the others). RKO's *MLH1* promoter is methylated, the same mechanism as in sporadic MSI colorectal cancer (film E2 and the methylation block). The demethylating drug lifts it to 3.7, about 2.5-fold. *HCT116* is also mismatch-repair deficient, but through an *MLH1* mutation, so its mRNA is present. Expression alone cannot tell you a gene works.
+
+**Take it further:** run `topTable()` on the unpaired fit and plot the two sets of t-statistics against each other; check whether the two *CA1* probe sets (205949_at, 205950_s_at) agree; repeat the paired analysis with only the first 5 patients and see how much pairing matters when n is small.
+

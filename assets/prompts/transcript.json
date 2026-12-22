@@ -1,0 +1,224 @@
+[
+  {
+    "text": "Plot",
+    "start": 0.09,
+    "end": 0.26,
+    "id": "w0"
+  },
+  {
+    "text": "CDH3,",
+    "start": 0.43,
+    "end": 1.13,
+    "id": "w1"
+  },
+  {
+    "text": "using",
+    "start": 1.13,
+    "end": 1.57,
+    "id": "w2"
+  },
+  {
+    "text": "its",
+    "start": 1.57,
+    "end": 1.93,
+    "id": "w3"
+  },
+  {
+    "text": "probe",
+    "start": 1.93,
+    "end": 2.31,
+    "id": "w4"
+  },
+  {
+    "text": "for",
+    "start": 2.38,
+    "end": 2.65,
+    "id": "w5"
+  },
+  {
+    "text": "the",
+    "start": 2.65,
+    "end": 2.82,
+    "id": "w6"
+  },
+  {
+    "text": "17",
+    "start": 3.04,
+    "end": 3.5,
+    "id": "w7"
+  },
+  {
+    "text": "patients",
+    "start": 3.5,
+    "end": 4.28,
+    "id": "w8"
+  },
+  {
+    "text": "as",
+    "start": 4.33,
+    "end": 4.43,
+    "id": "w9"
+  },
+  {
+    "text": "normal-to-cancer",
+    "start": 4.46,
+    "end": 5.36,
+    "id": "w10"
+  },
+  {
+    "text": "lines,",
+    "start": 5.36,
+    "end": 5.87,
+    "id": "w11"
+  },
+  {
+    "text": "one",
+    "start": 6.26,
+    "end": 6.29,
+    "id": "w12"
+  },
+  {
+    "text": "line",
+    "start": 6.29,
+    "end": 6.68,
+    "id": "w13"
+  },
+  {
+    "text": "per",
+    "start": 6.68,
+    "end": 6.92,
+    "id": "w14"
+  },
+  {
+    "text": "patient.",
+    "start": 6.98,
+    "end": 7.96,
+    "id": "w15"
+  },
+  {
+    "text": "Then,",
+    "start": 8.05,
+    "end": 8.52,
+    "id": "w16"
+  },
+  {
+    "text": "from",
+    "start": 8.52,
+    "end": 8.9,
+    "id": "w17"
+  },
+  {
+    "text": "the",
+    "start": 8.9,
+    "end": 9.12,
+    "id": "w18"
+  },
+  {
+    "text": "cell",
+    "start": 9.21,
+    "end": 9.53,
+    "id": "w19"
+  },
+  {
+    "text": "lines",
+    "start": 9.89,
+    "end": 10.03,
+    "id": "w20"
+  },
+  {
+    "text": "in",
+    "start": 10.03,
+    "end": 10.22,
+    "id": "w21"
+  },
+  {
+    "text": "this",
+    "start": 10.22,
+    "end": 10.6,
+    "id": "w22"
+  },
+  {
+    "text": "series,",
+    "start": 10.6,
+    "end": 11.35,
+    "id": "w23"
+  },
+  {
+    "text": "show",
+    "start": 11.35,
+    "end": 11.71,
+    "id": "w24"
+  },
+  {
+    "text": "the",
+    "start": 11.75,
+    "end": 12,
+    "id": "w25"
+  },
+  {
+    "text": "MLH1",
+    "start": 12.02,
+    "end": 12.57,
+    "id": "w26"
+  },
+  {
+    "text": "probe",
+    "start": 12.57,
+    "end": 12.9,
+    "id": "w27"
+  },
+  {
+    "text": "for",
+    "start": 13.03,
+    "end": 13.32,
+    "id": "w28"
+  },
+  {
+    "text": "each",
+    "start": 13.32,
+    "end": 13.7,
+    "id": "w29"
+  },
+  {
+    "text": "line",
+    "start": 13.7,
+    "end": 13.83,
+    "id": "w30"
+  },
+  {
+    "text": "as",
+    "start": 14.22,
+    "end": 14.33,
+    "id": "w31"
+  },
+  {
+    "text": "a",
+    "start": 14.33,
+    "end": 14.42,
+    "id": "w32"
+  },
+  {
+    "text": "control",
+    "start": 14.42,
+    "end": 15.11,
+    "id": "w33"
+  },
+  {
+    "text": "and",
+    "start": 15.21,
+    "end": 15.3,
+    "id": "w34"
+  },
+  {
+    "text": "after",
+    "start": 15.3,
+    "end": 15.61,
+    "id": "w35"
+  },
+  {
+    "text": "5-Ozodyoxacitidine.",
+    "start": 15.61,
+    "end": 17.1,
+    "id": "w36"
+  }
+]

@@ -386,6 +386,74 @@ if (is.null(g_down)) "No significant terms for the down-regulated genes" else
 sort(down_genes)
 ```
 
+# Bonus (take-home): a GEO microarray with limma — GSE32323
+
+```{r bonus-microarray}
+# PROMPT: "Using GEOquery, download the microarray series GSE32323 (colorectal cancer and
+#          matched normal colon, Affymetrix HG-U133 Plus 2.0) without the platform file.
+#          Check whether the values are already on a log2 scale. Build a sample table with
+#          patient and tissue (normal/cancer) parsed from the titles, drop the cell lines,
+#          and with limma fit a paired design (~ patient + tissue). Give the number of probes
+#          up and down at FDR 0.05 and |log2FC| > 1, then the top 10 with gene symbols from
+#          the GPL570 annotation. Compare with an unpaired design (~ tissue)."
+library(GEOquery)
+library(limma)
+library(dplyr)
+library(stringr)
+
+gse <- getGEO("GSE32323", destdir = "data/s3", getGPL = FALSE)[[1]]
+dim(gse)                                 # this time the series matrix HAS values
+ex <- exprs(gse)
+round(quantile(ex, c(0, 0.5, 0.99, 1)), 1)   # max about 15: already log2 (RMA). Do not log again.
+
+samples <- pData(gse) |>
+  transmute(gsm = geo_accession, title,
+            patient = str_extract(title, "(?<=patient )\\d+"),
+            tissue  = factor(str_extract(title, "normal|cancer"), levels = c("normal", "cancer")))
+tissue_samples <- filter(samples, !is.na(patient))   # 34 tissues; the 10 cell lines go
+table(tissue_samples$tissue)
+all(table(tissue_samples$patient) == 2)              # every patient: one normal, one cancer
+
+x <- ex[, tissue_samples$gsm]
+design_paired <- model.matrix(~ factor(patient) + tissue, data = tissue_samples)
+fit <- eBayes(lmFit(x, design_paired))
+summary(decideTests(fit, lfc = 1)[, "tissuecancer"])
+
+# Probe -> gene: Affymetrix rows are probe sets, not genes.
+gpl <- getGEO("GPL570", destdir = "data/s3", AnnotGPL = TRUE)
+ann <- Table(gpl)[, c("ID", "Gene symbol")]
+names(ann) <- c("probe", "symbol")
+c(probes = nrow(ann), no_symbol = sum(ann$symbol == ""),
+  several_genes = sum(str_detect(ann$symbol, "///")))
+
+top <- topTable(fit, coef = "tissuecancer", number = Inf)
+top$symbol <- ann$symbol[match(rownames(top), ann$probe)]
+head(top[, c("symbol", "logFC", "AveExpr", "adj.P.Val")], 10)
+
+# Unpaired: same data, ignoring that the two samples come from the same person.
+fit_unpaired <- eBayes(lmFit(x, model.matrix(~ tissue, data = tissue_samples)))
+c(paired   = sum(topTable(fit, coef = "tissuecancer", number = Inf)$adj.P.Val < 0.05),
+  unpaired = sum(topTable(fit_unpaired, coef = "tissuecancer", number = Inf)$adj.P.Val < 0.05))
+c(paired = fit$df.residual[1], unpaired = fit_unpaired$df.residual[1])
+```
+
+```{r bonus-microarray-plots, fig.width=5, fig.height=4}
+# PROMPT: "Plot CDH3 (probe 203256_at) for the 17 patients as normal -> cancer lines, one
+#          line per patient. Then, from the cell lines in GSE32323, show the MLH1 probe
+#          (202520_s_at) for each line, control and after 5-aza-deoxycytidine."
+library(ggplot2)
+cdh3 <- data.frame(tissue_samples, value = x["203256_at", tissue_samples$gsm])
+ggplot(cdh3, aes(tissue, value, group = patient)) +
+  geom_line(colour = "grey60") + geom_point(aes(colour = tissue), size = 2.5) +
+  labs(y = "CDH3 expression (log2)", x = NULL, title = "CDH3: each line is one patient") +
+  theme_minimal() + theme(legend.position = "none")
+
+cells <- filter(samples, is.na(patient)) |>
+  mutate(line = word(title, 1), treatment = ifelse(str_detect(title, "5aza"), "5-aza", "control"),
+         MLH1 = round(ex["202520_s_at", gsm], 1))
+tidyr::pivot_wider(cells, id_cols = line, names_from = treatment, values_from = MLH1)
+```
+
 # Session info
 
 ```{r session-info}
