@@ -16,6 +16,7 @@ permalink: /
   <a class="bx-card" href="{{ "/session-3/" | relative_url }}"><div class="n">Session 3 · 180 min</div><h3>Expression and the epigenome</h3><p>RNA-seq from GEO, PCA and batch effects, DESeq2 and volcano plots, g:Profiler enrichment, DNA methylation arrays and MGMT.</p></a>
   <a class="bx-card" href="{{ "/session-4/" | relative_url }}"><div class="n">Session 4 · 180 min</div><h3>Cancer genomics, structure and AI</h3><p>maftools oncoplots and TMB, cBioPortal, AlphaFold DB from R, AlphaMissense on TP53, AlphaGenome and CellGemma demos, agent vs human.</p></a>
   <a class="bx-card" href="{{ "/films/" | relative_url }}"><div class="n">16 short films</div><h3>Explainers</h3><p>FASTQ, SAM/BAM, VCF, coordinates, GWAS, methylation, AlphaFold and more — five minutes each.</p></a>
+  <a class="bx-card" href="{{ "/assets/slides/E2_biological_databases.pptx" | relative_url }}"><div class="n">Slides · PowerPoint</div><h3>Biological databases: a guided tour</h3><p>One gene, MLH1, through 12 databases (NCBI Gene, ClinVar, GEO, Ensembl, UniProt, AlphaFold DB…), with the key parts of each page boxed and explained.</p></a>
   <a class="bx-card" href="{{ "/capstone/" | relative_url }}"><div class="n">Assessment</div><h3>Capstone</h3><p>One reproducible report on a public cancer dataset, with a prompt log.</p></a>
 </div>
 
