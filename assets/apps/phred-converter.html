@@ -41,6 +41,9 @@ body.drag{outline:6px solid var(--y);outline-offset:-6px}
 </style>
 <section id="sum"><dl id="figs"></dl><p style="font-size:14px;margin-block:14px 0">Mean Q averages the scores, which hides bad bases. Q from mean error averages the error probabilities instead, so it is the fairer figure. Errors per read is the expected number.</p></section>
 
+<style>#explain{border-bottom:1.5px solid var(--line)}#explain li{margin-bottom:8px}#explain ul{padding-left:20px;margin:0}</style>
+<section id="explain" aria-live="polite"><h2>What this output says</h2><ul id="exl"></ul></section>
+
 <style>
 #view{position:relative;margin-block:14px 0;overflow-x:auto;padding-bottom:6px}#bars{display:flex;width:max-content;min-width:100%;border-radius:4px}
 .b{flex:0 0 15px;text-align:center;cursor:pointer;font:14px/20px ui-monospace,Menlo,monospace}
@@ -208,7 +211,20 @@ function all(){const m=summarise(S,E);
   if(m.under)$('why').textContent=`${nf(m.under)} bases fall below this encoding's lowest character, so it's probably the wrong choice. They count as Q0.`;
   $('figs').innerHTML=[['Reads',nf(S.reads)],['Bases',nf(S.bases)],['Q30 or above',(m.q30*100).toFixed(1)+'%'],['Q20 or above',(m.q20*100).toFixed(1)+'%'],['Mean Q',m.mean.toFixed(1)],['Q from mean error',m.eff.toFixed(1)],['Errors per read',m.ee<.01?m.ee.toPrecision(2):m.ee.toFixed(2)]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('rnote').textContent=S.reads>recs.length?`The first ${nf(recs.length)} reads can be viewed here. The figures above and the converted file cover all ${nf(S.reads)}.`:'Select a base to see its score and error probability.';
-  $('num').max=recs.length;read();draw();kind()}
+  $('num').max=recs.length;read();draw();kind();explain(m)}
+function explain(m){const t=Q[E],pct=x=>(x*100).toFixed(1)+'%',enc=E==='sol'?'Solexa+64':'Phred+'+E;
+  let lowest=127;for(let b=33;b<127;b++)if(S.hist[b]){lowest=b;break}
+  const qLow=Math.round(t[lowest]),nLow=S.hist[lowest],med=S.pos.map(h=>quant(h,E,[.5])[0]),k=Math.min(10,med.length),
+    avg=a=>a.reduce((x,y)=>x+y,0)/(a.length||1),start=avg(med.slice(0,k)),end=avg(med.slice(-k)),gap=m.mean-m.eff;
+  const L=[
+   `<b>Encoding:</b> the quality characters were read as ${enc}. ${E==='33'?'This is what every Illumina instrument since 2011 writes; R (ShortRead) and FastQC assume it.':'This is an old encoding. Convert it to Phred+33 (section below) before using modern tools, or they will report scores 31 points too high.'}`,
+   `<b>Q30 or above: ${pct(m.q30)}.</b> Q30 means a 1 in 1,000 chance that the base is wrong (99.9% accurate). Illumina's specifications ask for roughly 75–90% of bases at Q30 or above, depending on the instrument and read length, so this run ${m.q30>=.8?'is good':m.q30>=.7?'is acceptable':'is below the usual target: trim and filter before use'}. Q20 or above (1 in 100): ${pct(m.q20)}.`,
+   `<b>Mean Q ${m.mean.toFixed(1)} vs Q from mean error ${m.eff.toFixed(1)}.</b> ${gap>3?`The gap of ${gap.toFixed(1)} points means a few very bad bases carry most of the errors. Averaging Q scores hides them; averaging error probabilities does not.`:'The two agree, so errors are spread evenly rather than concentrated in a few bad bases.'}`,
+   `<b>Errors per read: ${m.ee<.01?m.ee.toPrecision(2):m.ee.toFixed(2)}.</b> Summing the error probabilities of all ${nf(Math.round(S.bases/(S.reads||1)))} bases in an average read gives the expected number of wrong bases per read. ${m.ee<1?'Below 1: on average, fewer than one wrong base per read.':'Above 1, most reads contain at least one error; filter on expected errors (as in amplicon pipelines) or trim.'}`,
+   `<b>Lowest character:</b> "${String.fromCharCode(lowest)}" = Q${qLow}, on ${nf(nLow)} bases (${nLow/(S.bases||1)<.001?'under 0.1%':pct(nLow/(S.bases||1))} of all bases). ${E==='33'&&lowest===35?'On Illumina, "#" (Q2) is a flag, not a measurement: it marks bases the instrument could not call, often shown as N. Treat them as unknown.':'These are the least reliable calls in the file.'}`];
+  if(med.length>=20)L.push(`<b>Along the read:</b> the median quality is Q${start.toFixed(0)} over the first ${k} bases and Q${end.toFixed(0)} over the last ${k}. ${start-end>=3?'Quality falls towards the end of the read, as it does on all short-read instruments (the chemistry loses step with each cycle). This is why reads are trimmed from the 3′ end.':'Quality holds up to the end of the read, so trimming by quality will remove little.'} See the chart further down.`);
+  L.push('<b>In the read view:</b> each bar is one base. Black is Q30 or above, grey Q20 to 29, red below Q20. Click a bar to see the character, its ASCII code, the Q score (ASCII minus '+(E==='33'?33:64)+') and the chance the call is wrong.');
+  $('exl').innerHTML=L.map(x=>`<li>${x}</li>`).join('')}
 function read(){const r=recs[idx];if(!r)return;const q=r.qual,st=readStats(q,E),sc=scoresOf(q,E),top=Math.max(41,sc.reduce((a,b)=>Math.max(a,b),0)),n=Math.min(SHOW,q.length);
   sel=Math.max(0,Math.min(sel,n-1));$('num').value=idx+1;$('prev').disabled=!idx;$('next').disabled=idx>=recs.length-1;
   $('rid').textContent=dec8.decode(r.head);
