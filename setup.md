@@ -3,6 +3,9 @@ layout: page
 title: "Setup — before Session 1"
 permalink: /setup/
 ---
+<a class="bx-download" href="https://github.com/IyadSultan/Bioinformatics.CCI.io/releases/latest/download/Bioinformatics_CCI_course.zip">⬇ Download all course files (zip, 90 MB)</a>
+<p class="bx-dim">Notebooks, install script, all data already downloaded, and the slides. Unzip, then double-click <code>Bioinformatics_CCI_course.Rproj</code>. Details in step 3.</p>
+
 Allow **45 minutes** the first time, on a good connection. Do it at least two days before Session 1 so we can fix problems by email.
 
 ## 1. Install R and RStudio (10 min)

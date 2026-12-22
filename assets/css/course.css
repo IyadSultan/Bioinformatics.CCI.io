@@ -46,3 +46,7 @@ table td:first-child { white-space:nowrap; font-family:ui-monospace,Menlo,monosp
 .bx-copy-btn { right: 1.4rem; }
 .bx-play-btn { margin-left:.6rem; font-size:.78rem; font-weight:700; color:#fff; background:var(--teal); border:0; border-radius:999px; padding:.2rem .75rem; cursor:pointer; }
 .bx-play-btn:hover, .bx-play-btn:focus-visible { background:var(--ink); }
+
+/* Setup page: download-all button */
+.bx-download{display:inline-block;margin:4px 0 6px;padding:12px 22px;border-radius:8px;background:#E4B325;color:#fff!important;font-weight:700;font-size:1.1em;text-decoration:none!important}
+.bx-download:hover,.bx-download:focus-visible{background:#155F7B}
