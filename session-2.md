@@ -73,6 +73,8 @@ Two or three students read one line from their Session 1 verification log: the p
 
 A FASTQ file is the raw output of a sequencer: four lines per read (name, bases, a `+`, and one quality character per base). The quality character encodes a Phred score Q = −10·log10(P), where P is the chance the base is wrong; R reads it as the ASCII code minus 33. Before any clinical NGS panel is called, the lab checks these scores, cuts adapter sequence and removes poor reads, because errors in the reads become false variants later. Our file is the one used in 2021: **SRR15067740**, a SARS-CoV-2 sample sequenced on an Illumina MiniSeq (paired-end, 2 × 150). The old NCBI download link from 2021 no longer works, so `data_s2.R` takes the same run from the European Nucleotide Archive (ENA) and makes a 40,000-read-pair subsample.
 
+**Try it in the browser first:** the [Phred quality converter]({{ "/assets/apps/phred-converter.html" | relative_url }}) opens with 1,000 real reads from this run. Click any base to see its quality character, Q score and error probability, look at quality along the read, and switch between Phred+33 and the older Phred+64 encoding. Files you open stay on your computer; nothing is uploaded. The sample file is here: [SRR15067740_R1_1000reads.fastq]({{ "/assets/data/fastq/SRR15067740_R1_1000reads.fastq" | relative_url }}) (360 KB, the first 1,000 read-1 records of the class subsample). Open it in a text editor too: four lines per read.
+
 **A1. Count reads and look at one record**
 
 <div class="bx-prompt" markdown="1">

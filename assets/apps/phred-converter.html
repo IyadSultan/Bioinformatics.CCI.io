@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Phred quality converter</title>
+<meta name="claude:search" content="A FASTQ quality score tool. A person opens or pastes a FASTQ or FASTQ.gz file, and the page detects the Phred encoding, decodes every quality character to a Q score and error probability, charts quality along the read, and converts between Phred+33, Phred+64 and Solexa. Black, white and yellow, with a bar for each base. Also known as a FASTQ converter, quality decoder or mini FastQC.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f3f5f6);--mut:light-dark(#55606a,#a5b0b9);--line:light-dark(#d5dade,#333c44);--mid:light-dark(#8a97a2,#8593a0);--low:light-dark(#d4351c,#ff7a62);--soft:light-dark(#eceff1,#1d242a);--y:#ffd84a;--on:#101418}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+section,header{padding:28px max(4vw,16px)}section>*,header>*{max-width:1240px;margin-inline:auto}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin-block:0 8px;letter-spacing:-.02em}h2{font-size:24px;line-height:1.2;margin-block:0 6px}p{margin-block:0 14px}
+.mut{color:var(--mut)}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;min-height:44px;padding:8px 14px}
+button{font-weight:700;cursor:pointer}button:hover{background:var(--soft)}button.main{background:var(--ink);color:var(--bg)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
+code,pre,.m{font-family:ui-monospace,Menlo,Consolas,monospace}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{padding-bottom:18px}#paste textarea{width:100%;min-height:150px;font-family:ui-monospace,Menlo,monospace;margin:14px 0 10px}
+#msg{margin-top:12px;font-weight:500}#msg.err{color:var(--low)}progress{width:min(320px,100%);accent-color:var(--ink)}
+body.drag{outline:6px solid var(--y);outline-offset:-6px}
+.enc{border-top:1.5px solid var(--ink);padding-top:14px;margin-top:16px}.enc label{font-weight:700}#why{flex:1 1 280px;color:var(--mut);font-size:15px}
+</style>
+<header>
+<p style="margin:0 0 6px"><a href="../../session-2/#b2-3">← Session 2 · FASTQ quality control</a></p>
+<h1>Phred quality converter</h1>
+<p class="mut">Open a FASTQ or FASTQ.gz file to decode its quality strings and re-encode them. The file is read in your browser and isn't uploaded.</p>
+<div class="row"><button class="main" id="open">Open FASTQ file</button><button id="pasteBtn" aria-expanded="false">Paste text</button><button id="courseBtn">Load course sample (SRR15067740)</button><button id="sampleBtn">Load old Phred+64 example</button><a id="fqLink" href="../data/fastq/SRR15067740_R1_1000reads.fastq" download style="align-self:center">Download the sample FASTQ</a><input type="file" id="file" hidden></div>
+<div id="paste" hidden><textarea id="text" aria-label="FASTQ records or a quality string" placeholder="Paste FASTQ records, or just one quality string" spellcheck="false"></textarea><button class="main" id="decode">Decode text</button></div>
+<div id="prog" class="row" hidden style="margin-top:12px"><progress id="bar" max="1" value="0"></progress><span id="ptxt"></span><button id="cancel">Cancel</button></div>
+<div id="msg" role="status"></div>
+<div class="row enc"><label for="enc">Input encoding</label><select id="enc"><option value="33">Phred+33 (Sanger, Illumina 1.8+)</option><option value="64">Phred+64 (Illumina 1.3 to 1.7)</option><option value="sol">Solexa+64 (before Illumina 1.3)</option></select><span id="why"></span></div>
+</header>
+
+<style>
+#sum{background:var(--y);color:var(--on)}#figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:18px 14px;margin-block:0}
+#figs dt{font-size:14px;font-weight:500}#figs dd{margin:0;font-size:clamp(25px,3.4vw,38px);font-weight:700;line-height:1.15;letter-spacing:-.02em}
+</style>
+<section id="sum"><dl id="figs"></dl><p style="font-size:14px;margin-block:14px 0">Mean Q averages the scores, which hides bad bases. Q from mean error averages the error probabilities instead, so it is the fairer figure. Errors per read is the expected number.</p></section>
+
+<style>
+#view{position:relative;margin-block:14px 0;overflow-x:auto;padding-bottom:6px}#bars{display:flex;width:max-content;min-width:100%;border-radius:4px}
+.b{flex:0 0 15px;text-align:center;cursor:pointer;font:14px/20px ui-monospace,Menlo,monospace}
+.b i{display:flex;align-items:flex-end;height:170px;border-bottom:1.5px solid var(--ink);padding:0 1.5px}.b u{display:block;width:100%;background:var(--ink)}.b.q2 u{background:var(--mid)}.b.q1 u{background:var(--low)}
+.b s{display:block;text-decoration:none;color:var(--mut)}.b.on{background:var(--y);color:var(--on)}.b.on s{color:var(--on)}.b.on u{background:var(--on)}
+#pick{display:flex;flex-wrap:wrap;gap:4px 26px;border-block:1.5px solid var(--ink);padding:12px 0;margin-block:8px 18px;font-size:16px}#pick b{font-size:19px}
+#rid{overflow-wrap:anywhere;font-weight:500}#num{width:96px}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}.out pre{margin:8px 0 0;background:var(--soft);padding:12px;border-radius:6px;font-size:14px;line-height:1.6;height:132px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.out .row{justify-content:space-between}
+</style>
+<section>
+<h2>Read by read</h2>
+<p class="mut" id="rnote"></p>
+<div class="row"><button id="prev" aria-label="Previous read">Previous</button><label>Read <input id="num" type="number" min="1" value="1"></label><button id="next" aria-label="Next read">Next</button><span id="rstat"></span></div>
+<p id="rid" class="m" style="margin:12px 0 0"></p>
+<div id="view" tabindex="0" role="group" aria-label="Quality of each base. Use the left and right arrow keys to move between bases."><div id="bars"></div></div>
+<p class="mut" style="font-size:14px;margin:4px 0 10px">Bar height is Q. The strongest bars are Q30 or above, grey is Q20 to 29, red is below Q20. Under each bar: the base, then its quality character.</p>
+<div id="pick" aria-live="polite"></div>
+<div class="out"><div><div class="row"><strong>Q scores</strong><button data-copy="scores">Copy</button></div><pre id="scores" tabindex="0"></pre></div><div><div class="row"><strong id="convT"></strong><button data-copy="conv">Copy</button></div><pre id="conv" tabindex="0"></pre></div></div>
+</section>
+
+<style>#chart{display:block;width:100%;height:300px}#chart text{fill:var(--mut);font:13px Manrope,sans-serif}</style>
+<section>
+<h2>Quality along the read</h2>
+<p class="mut">All reads. The line is the median, the dark band is the middle half of bases, and the pale band runs from the 10th to the 90th percentile.</p>
+<svg id="chart" role="img" aria-label="Quality by position in the read"></svg>
+</section>
+
+<style>#save{background:var(--soft)}#kind{flex:1 1 300px;max-width:460px}</style>
+<section id="save">
+<h2>Convert the whole file</h2>
+<p class="mut" id="knote"></p>
+<div class="row"><select id="kind" aria-label="Output format"><option value="33">FASTQ, Phred+33</option><option value="64">FASTQ, Phred+64</option><option value="qual">Numeric Q scores (.qual)</option><option value="csv">Summary per read (.csv)</option></select><button class="main" id="dl">Convert and save</button></div>
+<div id="smsg" role="status" style="margin-top:12px;font-weight:500"></div>
+</section>
+
+<style>.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px}.calc label{font-weight:500;font-size:15px}.calc input{width:100%;font-size:22px;font-weight:700}</style>
+<section>
+<h2>Look up one value</h2>
+<p class="mut">Change any field and the others follow. Q = −10 × log₁₀(P), where P is the chance that the base call is wrong.</p>
+<div class="calc"><label>Q score<input id="cq" inputmode="decimal"></label><label>Error probability<input id="cp" inputmode="decimal"></label><label>Phred+33 character<input id="c33" maxlength="1" class="m"></label><label>Phred+64 character<input id="c64" maxlength="1" class="m"></label></div>
+<p id="cnote" style="margin-top:12px"></p>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+<script id="core">
+// Pure logic: parsing, decoding, statistics, conversion.
+const enc8=new TextEncoder(),dec8=new TextDecoder();
+function join(a){let n=0;for(const x of a)n+=x.length;const o=new Uint8Array(n);n=0;for(const x of a){o.set(x,n);n+=x.length}return o}
+// Streaming FASTQ parser. Accepts wrapped sequence and quality lines.
+class Fastq{
+  constructor(on){this.on=on;this.rest=new Uint8Array(0);this.st=0;this.n=0}
+  push(chunk){
+    const b=this.rest.length?join([this.rest,chunk]):chunk;let p=0,e;
+    if(!this.n&&!this.st&&b.length&&b[0]!==64&&b[0]!==10&&b[0]!==13)throw Error('This isn\'t FASTQ: the first record should start with "@".');
+    while((e=b.indexOf(10,p))>=0){this.line(b.subarray(p,e>p&&b[e-1]===13?e-1:e));p=e+1}
+    this.rest=b.slice(p)}
+  line(l){
+    if(this.st===0){if(!l.length)return;if(l[0]!==64)throw Error(`Record ${this.n+1} should start with "@". The record before it may be damaged.`);this.head=l;this.seq=[];this.qual=[];this.ql=0;this.st=1}
+    else if(this.st===1){if(l[0]===43){this.plus=l;this.seq=this.seq.length===1?this.seq[0]:join(this.seq);this.st=2}else this.seq.push(l)}
+    else{this.qual.push(l);this.ql+=l.length;const L=this.seq.length;
+      if(this.ql>L)throw Error(`Record ${this.n+1} has ${L} bases but a longer quality string (${this.ql}).`);
+      if(this.ql===L){const q=this.qual.length===1?this.qual[0]:join(this.qual);
+        for(let i=0;i<L;i++)if(q[i]<33||q[i]>126)throw Error(`Record ${this.n+1} has an invalid quality character at base ${i+1}.`);
+        this.n++;this.st=0;this.on({head:this.head,seq:this.seq,plus:this.plus,qual:q})}}}
+  end(){if(this.rest.length){const r=this.rest;this.rest=new Uint8Array(0);this.line(r[r.length-1]===13?r.subarray(0,-1):r)}
+    // A final zero-length read may have no quality line at all
+    if(this.st===2&&!this.seq.length&&!this.qual.length)this.line(new Uint8Array(0));
+    return this.st===0}
+}
+// Quality byte -> Phred Q, for each input encoding
+const Q={33:[],64:[],sol:[]};
+for(let b=0;b<128;b++){Q[33][b]=Math.max(0,b-33);Q[64][b]=Math.max(0,b-64);Q.sol[b]=10*Math.log10(10**((b-64)/10)+1)}
+const pErr=q=>10**(-q/10);
+const floorOf={33:33,64:64,sol:59};
+// Positions: single to 300, then bins of 50 to 3,000, then bins of 1,000
+const binOf=i=>i<300?i:i<3000?300+((i-300)/50|0):354+((i-3000)/1000|0);
+const binStart=k=>k<300?k+1:k<354?301+(k-300)*50:3001+(k-354)*1000;
+function newStats(){return{reads:0,bases:0,hist:new Float64Array(128),pos:[],min:127,max:0,longest:0}}
+function addStats(s,q){s.reads++;s.bases+=q.length;if(q.length>s.longest)s.longest=q.length;
+  for(let i=0;i<q.length;i++){const b=q[i],k=binOf(i);s.hist[b]++;(s.pos[k]||(s.pos[k]=new Uint32Array(128)))[b]++;if(b<s.min)s.min=b;if(b>s.max)s.max=b}}
+function detect(s){const c=b=>String.fromCharCode(b),r=`Characters run from ${c(s.min)} to ${c(s.max)} (ASCII ${s.min} to ${s.max}). `;
+  if(!s.bases)return['33','No bases to judge the encoding from.'];
+  if(s.min<59)return['33',r+'Anything below ASCII 59 exists only in Phred+33.'];
+  if(s.max>104)return['33',r+'This is above the Phred+64 range, so it looks like Phred+33 with very high scores, as in long reads. Check this.'];
+  if(s.max<=75)return['33',r+'This fits either offset. Phred+33 is far more likely, but check it.'];
+  if(s.min<64)return['sol',r+'Solexa scores go below zero, which gives characters from ; to ?. High-quality Phred+33 is also possible, so check this.'];
+  return['64',r+'This looks like Phred+64. Phred+33 would need every base at Q31 or above.']}
+function summarise(s,e){const t=Q[e];let sum=0,err=0,q20=0,q30=0,under=0;for(let b=33;b<127;b++){const n=s.hist[b];if(!n)continue;const q=t[b];sum+=n*q;err+=n*pErr(q);if(Math.round(q)>=20)q20+=n;if(Math.round(q)>=30)q30+=n;if(b<floorOf[e])under+=n}
+  const n=s.bases||1;return{mean:sum/n,eff:-10*Math.log10(err/n)||0,q20:q20/n,q30:q30/n,ee:err/(s.reads||1),under}}
+function quant(h,e,fs){let n=0;for(const x of h)n+=x;const o=[];let c=0,b=0;for(const f of fs){const want=Math.max(1,Math.ceil(f*n));while(b<127&&c+h[b]<want)c+=h[b++];o.push(Q[e][b])}return o}
+function table(e,off){const t=new Uint8Array(128);for(let b=0;b<128;b++)t[b]=Math.min(126,Math.round(Q[e][b])+off);return t}
+function recode(q,t){const o=new Uint8Array(q.length);for(let i=0;i<q.length;i++)o[i]=t[q[i]];return o}
+const scoresOf=(q,e)=>Array.from(q,b=>Math.round(Q[e][b]));
+function readStats(q,e){let s=0,p=0,m=99,a=0,z=0;for(const b of q){const x=Q[e][b];s+=x;p+=pErr(x);if(x<m)m=x;if(Math.round(x)>=20)a++;if(Math.round(x)>=30)z++}const n=q.length;return n?{n,mean:s/n,eff:-10*Math.log10(p/n)||0,min:Math.round(m),ee:p,q20:a/n*100,q30:z/n*100}:{n:0,mean:0,eff:0,min:0,ee:0,q20:0,q30:0}}
+const NL=new Uint8Array([10]),CSVH='read_id,length,mean_q,effective_q,min_q,expected_errors,pct_q20,pct_q30\n';
+function writer(kind,e){
+  if(kind==='33'||kind==='64'){const t=table(e,+kind);return r=>join([r.head,NL,r.seq,NL,r.plus,NL,recode(r.qual,t),NL])}
+  if(kind==='qual')return r=>enc8.encode('>'+dec8.decode(r.head.subarray(1))+'\n'+scoresOf(r.qual,e).join(' ')+'\n');
+  return r=>{const s=readStats(r.qual,e),id=dec8.decode(r.head.subarray(1)).split(/\s/)[0];return enc8.encode(`"${id.replace(/"/g,'""')}",${s.n},${s.mean.toFixed(2)},${s.eff.toFixed(2)},${s.min},${s.ee.toPrecision(4)},${s.q20.toFixed(1)},${s.q30.toFixed(1)}\n`)}}
+const CT=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n});
+function crc(c,b){for(let i=0;i<b.length;i++)c=CT[(c^b[i])&255]^(c>>>8);return c}
+// One-file ZIP, uncompressed, so the saved file keeps its .fastq name
+function zipParts(name,c,size){const n=enc8.encode(name),h=new DataView(new ArrayBuffer(30)),d=new DataView(new ArrayBuffer(46)),x=new DataView(new ArrayBuffer(22)),now=new Date(),tm=now.getHours()<<11|now.getMinutes()<<5,dt=(now.getFullYear()-1980)<<9|(now.getMonth()+1)<<5|now.getDate();
+  const f=(v,o)=>{v.setUint16(o,20,true);v.setUint16(o+2,0x800,true);v.setUint16(o+6,tm,true);v.setUint16(o+8,dt,true);v.setUint32(o+10,c,true);v.setUint32(o+14,size,true);v.setUint32(o+18,size,true);v.setUint16(o+22,n.length,true)};
+  h.setUint32(0,0x04034b50,true);f(h,4);d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);f(d,6);
+  x.setUint32(0,0x06054b50,true);x.setUint16(8,1,true);x.setUint16(10,1,true);x.setUint32(12,46+n.length,true);x.setUint32(16,30+n.length+size,true);
+  return[[h.buffer,n],[d.buffer,n,x.buffer]]}
+// Gzip reader. Sequencer .gz files hold many members end to end, and the usual
+// streaming libraries lose data at the joins, so members are split here and each
+// one is checked against its own CRC and length.
+class Gunzip{
+  constructor(on){this.on=on;this.b=new Uint8Array(0);this.z=null;this.any=false}
+  push(c){let b=this.b.length?join([this.b,c]):c;
+    for(;;){
+      if(this.z){if(!b.length)break;this.z.push(b,false);if(this.z.err)throw Error('The .gz file is damaged.');
+        if(!this.z.ended){b=b.subarray(b.length);break}
+        b=b.subarray(b.length-this.z.strm.avail_in);this.z=null;this.tail=true}
+      if(this.tail){if(b.length<8)break;const v=new DataView(b.buffer,b.byteOffset,8);
+        if(v.getUint32(0,true)!==((this.c^-1)>>>0)||v.getUint32(4,true)!==this.n%4294967296)throw Error('The .gz file is damaged: a checksum doesn\'t match.');
+        b=b.subarray(8);this.tail=false}
+      if(this.any&&b.length&&b[0]===0){b=b.subarray(b.length);break}
+      const h=this.head(b);if(h<0)break;b=b.subarray(h);this.any=true;this.c=-1;this.n=0;
+      this.z=new pako.Inflate({raw:true,chunkSize:65536});this.z.onData=d=>{this.c=crc(this.c,d);this.n+=d.length;this.on(d)}}
+    this.b=b.slice()}
+  head(b){if(b.length<10)return-1;if(b[0]!==31||b[1]!==139||b[2]!==8)throw Error('The .gz file is damaged.');
+    let p=10;const f=b[3];if(f&4){if(b.length<12)return-1;p+=2+b[10]+b[11]*256}
+    for(const k of[8,16])if(f&k){p=b.indexOf(0,p)+1;if(!p)return-1}
+    if(f&2)p+=2;return p<=b.length?p:-1}
+  end(){return!this.z&&!this.tail&&!this.b.length}
+}
+// Reads a Blob, plain or gzip (including multi-member .gz from sequencers)
+async function scan(blob,on,tick,stopped){
+  const m=new Uint8Array(await blob.slice(0,2).arrayBuffer()),gz=m[0]===31&&m[1]===139,fq=new Fastq(on);let z;
+  if(gz){if(!globalThis.pako)throw Error('The gzip reader didn\'t load. Decompress the file first, then open the .fastq.');z=new Gunzip(d=>fq.push(d))}
+  const step=1<<18;let t=Date.now();
+  for(let o=0;o<blob.size;o+=step){if(stopped())throw Error('Cancelled.');const c=new Uint8Array(await blob.slice(o,o+step).arrayBuffer());
+    if(gz)z.push(c);else fq.push(c);
+    if(Date.now()-t>60){tick(Math.min(1,(o+step)/blob.size),fq.n);await new Promise(r=>setTimeout(r));t=Date.now()}}
+  const ok=fq.end();return(!gz||z.end())&&ok}
+function sample(){let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;let o='';
+  for(let i=1;i<=80;i++){let a='',q='',dip=r()<.3?30+r()*45|0:99;for(let k=0;k<76;k++){a+='ACGT'[r()*4|0];let v=39-(k/76)**2*13-r()**3*17;if(k<4)v-=5;if(k>dip)v-=12*r();q+=String.fromCharCode(64+Math.max(2,Math.min(40,Math.round(v))))}
+    o+=`@SAMPLE:1:1101:${1000+i*37}:${2000+i*91}#0/1\n${a}\n+\n${q}\n`}return o}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),KEEP=1000,SHOW=1000,nf=n=>n.toLocaleString('en-US');
+let S=newStats(),recs=[],E='33',why='',src=null,srcText=null,name='',idx=0,sel=0,busy=false,stop=false,dls=null;
+const say=(t,err)=>{$('msg').textContent=t;$('msg').className=err?'err':''};
+const pf=p=>p>=1e-6?p.toFixed(Math.max(2,1-Math.floor(Math.log10(p)))):p.toExponential(1);
+function setBusy(b,t){busy=b;$('prog').hidden=!b;if(b){$('bar').value=0;$('ptxt').textContent=t}for(const i of['open','decode','sampleBtn','courseBtn','dl','enc'])$(i).disabled=b}
+async function load(blob,label,text,keep){
+  if(busy)return;stop=false;setBusy(true,'Reading');say('');const s=newStats(),rs=[];
+  try{const whole=await scan(blob,r=>{addStats(s,r.qual);if(rs.length<KEEP)rs.push({head:r.head.slice(),seq:r.seq.slice(),qual:r.qual.slice()})},(f,n)=>{$('bar').value=f;$('ptxt').textContent=nf(n)+' reads'},()=>stop);
+    if(!s.reads)throw Error('No complete FASTQ records found.');
+    S=s;recs=rs;src=blob;srcText=text;name=label;idx=keep?.idx||0;sel=keep?.sel||0;[E,why]=detect(s);if(keep?.E)E=keep.E;$('enc').value=E;
+    $('kind').value=keep?.kind||(E==='33'?'qual':'33');$('smsg').textContent='';
+    say(`${label}: ${nf(s.reads)} reads.`+(whole?'':' The file is cut short, so any reads after that point are missing.'),!whole);all()}
+  catch(e){say(e.message+(e.message==='Cancelled.'?'':' Nothing was changed.'),true)}
+  setBusy(false)}
+function fromText(t,label,keep){let x=t.replace(/^\s*\n/,'').replace(/\s+$/,'');if(!x)return say('Paste some text first.',true);
+  if(!x.includes('\n')){x=x.trim();x=`@Pasted quality string\n${'N'.repeat(x.length)}\n+\n${x}`}
+  return load(new Blob([x+'\n']),label,t,keep)}
+function all(){const m=summarise(S,E);
+  $('why').textContent=why;
+  if(m.under)$('why').textContent=`${nf(m.under)} bases fall below this encoding's lowest character, so it's probably the wrong choice. They count as Q0.`;
+  $('figs').innerHTML=[['Reads',nf(S.reads)],['Bases',nf(S.bases)],['Q30 or above',(m.q30*100).toFixed(1)+'%'],['Q20 or above',(m.q20*100).toFixed(1)+'%'],['Mean Q',m.mean.toFixed(1)],['Q from mean error',m.eff.toFixed(1)],['Errors per read',m.ee<.01?m.ee.toPrecision(2):m.ee.toFixed(2)]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('rnote').textContent=S.reads>recs.length?`The first ${nf(recs.length)} reads can be viewed here. The figures above and the converted file cover all ${nf(S.reads)}.`:'Select a base to see its score and error probability.';
+  $('num').max=recs.length;read();draw();kind()}
+function read(){const r=recs[idx];if(!r)return;const q=r.qual,st=readStats(q,E),sc=scoresOf(q,E),top=Math.max(41,sc.reduce((a,b)=>Math.max(a,b),0)),n=Math.min(SHOW,q.length);
+  sel=Math.max(0,Math.min(sel,n-1));$('num').value=idx+1;$('prev').disabled=!idx;$('next').disabled=idx>=recs.length-1;
+  $('rid').textContent=dec8.decode(r.head);
+  $('rstat').textContent=`${nf(q.length)} bases, mean Q ${st.mean.toFixed(1)}, ${st.ee.toFixed(2)} expected errors`+(q.length>n?`. Bars show the first ${nf(n)}`:'');
+  const f=document.createDocumentFragment();
+  for(let i=0;i<n;i++){const d=document.createElement('div'),a=document.createElement('i'),u=document.createElement('u'),s=document.createElement('s');d.className='b'+(sc[i]<20?' q1':sc[i]<30?' q2':'');u.style.height=Math.max(1,sc[i]/top*100)+'%';a.append(u);s.textContent=String.fromCharCode(q[i]);d.append(a,String.fromCharCode(r.seq[i]),s);f.append(d)}
+  $('bars').replaceChildren(f);$('scores').textContent=sc.join(' ');
+  const to=E==='33'?64:33;$('convT').textContent=`Quality string in Phred+${to}`;$('conv').textContent=dec8.decode(recode(q,table(E,to)));pick(sel)}
+function pick(i,scroll){const b=$('bars').children,r=recs[idx];b[sel]?.classList.remove('on');sel=i;if(!b[i]){$('pick').textContent='This read has no bases.';return}b[i].classList.add('on');
+  if(scroll){const v=$('view'),x=b[i].offsetLeft;if(x<v.scrollLeft+15)v.scrollLeft=x-60;else if(x+30>v.scrollLeft+v.clientWidth)v.scrollLeft=x-v.clientWidth+75}
+  const c=r.qual[i],q=Q[E][c],p=pErr(q);
+  $('pick').replaceChildren(...[['Base',`${i+1}, ${String.fromCharCode(r.seq[i])}`],['Character',String.fromCharCode(c)],['ASCII',c],['Q score',Math.round(q)],['Error probability',pf(p)],['Wrong about','1 in '+nf(p>.1?+(1/p).toFixed(1):Math.round(1/p))]].map(([k,v])=>{const s=document.createElement('span'),w=document.createElement('b');w.textContent=v;s.append(k+' ',w);return s}))}
+function draw(){const v=$('chart'),W=v.clientWidth,H=300;if(!W||!S.pos.length)return;
+  const L=34,R=8,T=10,B=34,P=S.pos.map(h=>quant(h,E,[.1,.25,.5,.75,.9])),n=P.length,top=Math.max(41,...P.map(p=>p[4])),x=i=>L+i/n*(W-L-R),y=q=>T+(1-q/top)*(H-T-B);
+  const step=k=>P.map((p,i)=>`${x(i).toFixed(1)},${y(p[k]).toFixed(1)} ${x(i+1).toFixed(1)},${y(p[k]).toFixed(1)}`),area=(a,b)=>step(a).join(' ')+' '+step(b).map(s=>s.split(' ').reverse().join(' ')).reverse().join(' ');
+  let g=`<polygon points="${area(0,4)}" fill="var(--soft)"/><polygon points="${area(1,3)}" fill="var(--mid)"/>`;
+  for(let q=0;q<=top;q+=top>60?20:10)g+=`<line x1="${L}" x2="${W-R}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${L-6}" y="${y(q)+4}" text-anchor="end">${q}</text>`;
+  g+=`<polyline points="${step(2).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="3"/>`;
+  const ticks=Math.max(2,Math.min(n,Math.floor((W-L)/90)));for(let t=0;t<ticks;t++){const i=ticks<2?0:Math.round(t*(n-1)/(ticks-1));if(n===1&&t)break;g+=`<text x="${x(i+.5)}" y="${H-20}" text-anchor="${t===ticks-1&&n>1?'end':'middle'}">${nf(binStart(i))}</text>`}
+  g+=`<text x="${(L+W)/2}" y="${H-4}" text-anchor="middle">Position in read (base)</text>`;v.innerHTML=g}
+const base=()=>(name.replace(/\.gz$/i,'').replace(/\.(fastq|fq|txt)$/i,'').replace(/[^\w.-]+/g,'_')||'reads');
+function kind(){const k=$('kind').value,hi=S.max?Math.round(Q[E][S.max]):0;$('knote').textContent=
+  k==='csv'?'One row per read: length, mean Q, Q from mean error, lowest Q, expected errors, and the share at Q20 and Q30.':
+  k==='qual'?'FASTA-style text with space-separated Q scores for each read. It saves inside a ZIP.':
+  (E===k?`The input is already Phred+${k}, so the output will match it. `:'Only the quality strings change. ')+'The FASTQ saves inside a ZIP.'+(k==='64'&&hi>62?` Scores above Q62 don't fit in Phred+64 and will be capped.`:'')}
+async function save(){if(busy||!src)return;const k=$('kind').value,sm=$('smsg');
+  stop=false;setBusy(true,'Converting');sm.textContent='Converting…';
+  try{const w=writer(k,E),blobs=[];let buf=[],bn=0,c=-1,size=0;const add=b=>{c=crc(c,b);size+=b.length;bn+=b.length;buf.push(b);if(bn>4e6){blobs.push(new Blob(buf));buf=[];bn=0}};
+    if(k==='csv')add(enc8.encode(CSVH));
+    await scan(src,r=>add(w(r)),(f,n)=>{$('bar').value=f;$('ptxt').textContent=sm.textContent=`Converted ${nf(n)} reads`},()=>stop);
+    blobs.push(...buf);let fn=base()+(k==='csv'?'.quality.csv':k==='qual'?'.qual':`.phred${k}.fastq`),data;
+    if(k==='csv')data=new Blob(blobs);else{if(size>4.2e9)throw Error('The converted file is over 4 GB, too large for this page.');const[h,t]=zipParts(fn,(c^-1)>>>0,size);data=new Blob([...h,...blobs,...t]);fn+='.zip'}
+    if(dls)await dls.save({filename:fn,data});else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4e3)}sm.textContent=`Saved ${fn}.`}
+  catch(e){sm.textContent=e.code==='declined'?'Not saved.':e.code==='rate_limited'?'Too many save requests. Wait a moment and try again.':e.code?'This view couldn\'t save the file. Try opening the page in a browser.':e.message}
+  setBusy(false)}
+function calc(q,from){if(!Number.isFinite(q)||q<0){$('cnote').textContent='Enter a Q score of 0 or more, or a probability above 0 and up to 1.';return}
+  const r=Math.round(q),p=pErr(q),ch=o=>r+o<=126?String.fromCharCode(r+o):'';if(from!=='cq')$('cq').value=+q.toFixed(2);if(from!=='cp')$('cp').value=+p.toPrecision(4);if(from!=='c33')$('c33').value=ch(33);if(from!=='c64')$('c64').value=ch(64);
+  $('cnote').textContent=`About 1 wrong call in ${nf(+(1/p).toPrecision(4))}.`+(Math.abs(q-r)>.005?` Characters use the nearest whole score, Q${r}.`:'')}
+$('cq').oninput=e=>calc(e.target.value.trim()===''?NaN:+e.target.value,'cq');
+$('cp').oninput=e=>{const p=+e.target.value;calc(p>0&&p<=1?Math.abs(-10*Math.log10(p)):NaN,'cp')};
+for(const o of[33,64])$('c'+o).oninput=e=>{if(e.target.value)calc(e.target.value.charCodeAt(0)-o,'c'+o)};
+$('open').onclick=()=>$('file').click();$('file').onchange=e=>{const f=e.target.files[0];if(f)load(f,f.name,null);e.target.value=''};
+$('pasteBtn').onclick=()=>{const h=$('paste').hidden=!$('paste').hidden;$('pasteBtn').setAttribute('aria-expanded',!h);if(!h)$('text').focus()};
+$('decode').onclick=()=>fromText($('text').value,'Pasted text');
+const demo=k=>fromText(sample(),'Old Phred+64 example (made up)',k);$('sampleBtn').onclick=()=>demo();
+const SAMPLE_URL=new URL('../data/fastq/SRR15067740_R1_1000reads.fastq',location.href).href;
+async function course(){try{const r=await fetch(SAMPLE_URL);if(!r.ok)throw Error();await load(await r.blob(),'SRR15067740_R1_1000reads.fastq',null)}catch{say('The course sample could not be loaded here. Download it with the link and open it with "Open FASTQ file".',true)}}
+$('courseBtn').onclick=course;
+$('cancel').onclick=()=>stop=true;$('enc').onchange=e=>{E=e.target.value;all()};$('kind').onchange=kind;$('dl').onclick=save;
+const go=i=>{idx=Math.max(0,Math.min(recs.length-1,i|0));sel=0;$('view').scrollLeft=0;read()};
+$('prev').onclick=()=>go(idx-1);$('next').onclick=()=>go(idx+1);$('num').onchange=e=>go(e.target.value-1);
+$('bars').onclick=e=>{const b=e.target.closest('.b');if(b)pick([...$('bars').children].indexOf(b))};
+$('view').onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();const n=$('bars').children.length;if(n)pick(Math.max(0,Math.min(n-1,sel+d)),true)}};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{await navigator.clipboard.writeText($(b.dataset.copy).textContent);b.textContent='Copied'}catch{b.textContent='Copy failed'}setTimeout(()=>b.textContent='Copy',1500)});
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)load(f,f.name,null)});
+const ro=new ResizeObserver(draw);ro.observe($('chart'));calc(30);
+const hot=window.claude?.hot;
+hot?.snapshot(()=>({t:srcText&&srcText.length<2e5?srcText:null,name,draft:$('text').value.slice(0,2e5),k:{idx,sel,E,kind:$('kind').value},cq:$('cq').value}));
+const start=d=>{d=d||{};if(d.draft)$('text').value=d.draft;if(d.cq)calc(+d.cq);d.t?fromText(d.t,d.name,d.k):(hot?demo():course())};
+hot?.ready?hot.ready(start):start(hot?.data);
+window.claude?.use?.('downloads').then(d=>dls=d).catch(()=>{});
+}
+</script>
+</body></html>
