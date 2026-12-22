@@ -26,6 +26,8 @@ Download [`install.R`]({{ "/r/install.R" | relative_url }}), open it in RStudio 
 2. Double-click `Bioinformatics_CCI_course.Rproj` to open the folder in RStudio as a project.
 3. Open `r/session-1.Rmd`. You do not need to run the `data_sN.R` scripts: the data are already there.
 
+**Using Claude Code?** The folder includes a `CLAUDE.md` and a `/r` command. Write a prompt, a question or rough code anywhere in a notebook, then type `/r` (or `/r session-2` for one notebook) in Claude Code. Claude turns your changes into working R code, explains each fix in `# Claude:` comments, stamps the time at the end of each chunk it touched, knits the notebook, and commits the working version to a local git history (it never uploads anything). You need [git](https://git-scm.com/downloads) installed.
+
 **Or download the parts one by one:**
 - Session notebooks: [Session 1]({{ "/r/session-1.Rmd" | relative_url }}) · [Session 2]({{ "/r/session-2.Rmd" | relative_url }}) · [Session 3]({{ "/r/session-3.Rmd" | relative_url }}) · [Session 4]({{ "/r/session-4.Rmd" | relative_url }})
 - Data scripts (run once, they cache files under `data/`): [S1]({{ "/r/data_s1.R" | relative_url }}) · [S2]({{ "/r/data_s2.R" | relative_url }}) · [S3]({{ "/r/data_s3.R" | relative_url }}) · [S4]({{ "/r/data_s4.R" | relative_url }})
