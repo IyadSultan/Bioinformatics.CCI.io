@@ -16,11 +16,19 @@ No admin rights or a slow laptop? Use [Posit Cloud](https://posit.cloud) (free t
 Download [`install.R`]({{ "/r/install.R" | relative_url }}), open it in RStudio and click **Source**. When it ends with `All course packages installed.` you are done. If it lists missing packages, send the message to the instructor.
 
 ## 3. Download the notebooks and data
+
+**Easiest: everything in one file.** [Download Bioinformatics_CCI_course.zip](https://github.com/IyadSultan/Bioinformatics.CCI.io/releases/latest/download/Bioinformatics_CCI_course.zip) (90 MB). It holds the four session notebooks, `install.R`, **all the data already downloaded** (`data/s1`–`s4`), the synthetic cohort, the processed GEO files, a sample FASTQ and the database slides.
+
+1. Unzip it somewhere simple, for example `Documents/Bioinformatics_CCI_course`.
+2. Double-click `Bioinformatics_CCI_course.Rproj` to open the folder in RStudio as a project.
+3. Open `r/session-1.Rmd`. You do not need to run the `data_sN.R` scripts: the data are already there.
+
+**Or download the parts one by one:**
 - Session notebooks: [Session 1]({{ "/r/session-1.Rmd" | relative_url }}) · [Session 2]({{ "/r/session-2.Rmd" | relative_url }}) · [Session 3]({{ "/r/session-3.Rmd" | relative_url }}) · [Session 4]({{ "/r/session-4.Rmd" | relative_url }})
 - Data scripts (run once, they cache files under `data/`): [S1]({{ "/r/data_s1.R" | relative_url }}) · [S2]({{ "/r/data_s2.R" | relative_url }}) · [S3]({{ "/r/data_s3.R" | relative_url }}) · [S4]({{ "/r/data_s4.R" | relative_url }})
 - Teaching cohort: [`hodgkin_synthetic.csv`]({{ "/assets/data/hodgkin_synthetic.csv" | relative_url }}) — 300 **synthetic** paediatric Hodgkin lymphoma patients with the same columns as the KHCC teaching file used in 2021. No real patient is in it.
 
-Make one folder (for example `Documents/bioinformatics`) with sub-folders `r/`, `data/` and `assets/data/`, and open it in RStudio as a project (File → New Project → Existing Directory).
+If you download the parts one by one, make one folder (for example `Documents/bioinformatics`) with sub-folders `r/`, `data/` and `assets/data/`, open it in RStudio as a project (File → New Project → Existing Directory), and run each `data_sN.R` once. `r/` holds the code, `data/` the downloaded data, `assets/data/` the small course files.
 
 ## 4. Choose an AI assistant
 Any of ChatGPT, Claude, Gemini or GitHub Copilot in RStudio works. Rules for this course:
