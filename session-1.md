@@ -27,6 +27,8 @@ Today you start from a table of patients and end with protein sequences. By the 
 
 **Files for today:** the notebook [r/session-1.Rmd]({{ "/r/session-1.Rmd" | relative_url }}) and the data script [r/data_s1.R]({{ "/r/data_s1.R" | relative_url }}). Open the course folder as an RStudio project, run `source("r/data_s1.R")` once (about 1 MB into `data/s1/`), then work through the notebook. The cohort is `assets/data/hodgkin_synthetic.csv`: 300 **synthetic** paediatric Hodgkin lymphoma patients with the same columns as the 2021 KHCC teaching file. No row belongs to a real patient.
 
+**Slides for today:** [Biological databases: a guided tour]({{ "/assets/slides/E2_biological_databases.pptx" | relative_url }}) (PowerPoint, 15 slides · [PDF]({{ "/assets/slides/E2_biological_databases.pdf" | relative_url }})). One gene, *MLH1*, followed through 12 public databases, with the parts of each page that matter boxed and explained. We use it with film E2 at 90 min; skim it before class.
+
 <div class="bx-block" id="b1-1"><span class="t">00–10 min</span> <span class="pill talk">Talk</span>
 <h2>Welcome and setup check</h2></div>
 
