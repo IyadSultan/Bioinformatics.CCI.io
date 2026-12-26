@@ -142,6 +142,8 @@ Do one by hand: `F` is ASCII 70, so Q = 70 − 33 = 37 and P = 10^(−3.7) ≈ 0
 
 **A3. A modern QC report with fastp (Rfastp)** — what sequencing labs run today, on both reads at once.
 
+**See the result first:** [the fastp report for this run (SRR15067740)]({{ "/assets/data/fastq/SRR15067740_fastp_report.html" | relative_url }}), exactly what the code below writes. Hover over the charts; scroll to the per-position quality, the adapter table and the insert-size histogram.
+
 ShortRead also has `qa()` and `report()`, but its report text was written in 2009 for Illumina's Genome Analyzer (it talks about 300 tiles per lane and PhiX control lanes), so we use **fastp** instead, through the Bioconductor package Rfastp. It needs nothing outside R, reads read 1 and read 2 together, finds and cuts adapters by itself, filters bad reads, and writes one interactive HTML report.
 
 <div class="bx-prompt" markdown="1">
