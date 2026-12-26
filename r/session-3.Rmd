@@ -10,6 +10,10 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 7, fig.height = 5)
+# Run every chunk from the course folder (the one holding data/ and assets/), whether you
+# knit or run chunks one by one in RStudio, which starts inside r/.
+course_dir <- if (dir.exists("data") || dir.exists("assets")) getwd() else normalizePath("..")
+knitr::opts_knit$set(root.dir = course_dir)
 ```
 
 Before class, from the course folder (the repo root), run once:

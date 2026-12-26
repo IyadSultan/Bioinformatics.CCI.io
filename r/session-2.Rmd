@@ -10,6 +10,10 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 8, fig.height = 4.5)
+# Run every chunk from the course folder (the one holding data/ and assets/), whether you
+# knit or run chunks one by one in RStudio, which starts inside r/.
+course_dir <- if (dir.exists("data") || dir.exists("assets")) getwd() else normalizePath("..")
+knitr::opts_knit$set(root.dir = course_dir)
 ```
 
 Before you start: run `Rscript r/data_s2.R` once from the course folder. It downloads
@@ -38,6 +42,7 @@ dir.create(work, showWarnings = FALSE)
 raw_r1 <- file.path(s2, "SRR15067740_1.fastq.gz")
 raw_r2 <- file.path(s2, "SRR15067740_2.fastq.gz")
 ref    <- file.path(s2, "NC_045512.2.fasta")
+if (!file.exists(raw_r1)) stop("No data in data/s2/. Run r/data_s2.R once, or download the course zip from the Setup page.")
 ```
 
 # Block 25–50 min — FASTQ quality control with ShortRead
