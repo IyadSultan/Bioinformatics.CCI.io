@@ -35,6 +35,11 @@ Download [`install.R`]({{ "/r/install.R" | relative_url }}), open it in RStudio 
 
 If you download the parts one by one, make one folder (for example `Documents/bioinformatics`) with sub-folders `r/`, `data/` and `assets/data/`, open it in RStudio as a project (File → New Project → Existing Directory), and run each `data_sN.R` once. `r/` holds the code, `data/` the downloaded data, `assets/data/` the small course files.
 
+## Optional: the IGV genome browser (5 min)
+Session 2 opens your own alignment (BAM file) in IGV, the Integrative Genomics Viewer from the Broad Institute.
+- **Desktop:** [download IGV](https://igv.org/download/html/download.html) for Windows, macOS or Linux; the installers include Java.
+- **No install:** [IGV-Web](https://igv.org/app/) runs in the browser. Files you load from your computer stay on your computer.
+
 ## 4. Choose an AI assistant
 Any of ChatGPT, Claude, Gemini or GitHub Copilot in RStudio works. Rules for this course:
 - Paste **prompts and code**, never patient data. The course data are public or synthetic.

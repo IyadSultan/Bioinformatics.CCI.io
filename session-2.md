@@ -460,7 +460,7 @@ table(pb$mapq, useNA = "ifany")
 Find a CIGAR like `28M61N9M`: 28 aligned bases, a 61-base intron skipped, then 9 bases. 28 + 9 = 37, the read length shown by the most common CIGAR (`37M`).
 </div>
 
-**IGV demo (instructor, 3 min).** Open IGV desktop → *Genomes → Load Genome from File* → `data/s2/NC_045512.2.fasta`; *File → Load from File* → `data/s2/work/trimmed.bam` (the `.bai` must sit next to it). Zoom to the S gene (21,563–25,384), show the coverage track, coloured mismatches where this virus differs from the Wuhan reference, and reads on each strand. No code for students.
+**IGV demo (instructor, 3 min).** Get [IGV desktop](https://igv.org/download/html/download.html), or use [IGV-Web](https://igv.org/app/) in the browser with no install (*Genome → Local File*, then *Tracks → Local File*, choosing the `.bam` and `.bai` together). Open IGV desktop → *Genomes → Load Genome from File* → `data/s2/NC_045512.2.fasta`; *File → Load from File* → `data/s2/work/trimmed.bam` (the `.bai` must sit next to it). Zoom to the S gene (21,563–25,384), show the coverage track, coloured mismatches where this virus differs from the Wuhan reference, and reads on each strand. No code for students.
 
 <div class="bx-block" id="b2-6"><span class="t">80–90 min</span> <span class="pill talk">Break</span>
 <h2>Break</h2></div>
