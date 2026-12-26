@@ -81,5 +81,28 @@ if (!file.exists(f("PMS2_SNP.bed"))) {
   write_bed(data.frame(s$chrom, s$chromStart, s$chromEnd, s$name), f("PMS2_SNP.bed"))
 }
 
+# Offline copy of the ClinVar lookup in session-2.Rmd (D3), used if NCBI is unreachable in class
+if (!file.exists(f("clinvar_s2.rds"))) {
+  message("fetch ", f("clinvar_s2.rds"))
+  library(httr2)
+  eutils <- "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+  get_json <- function(fn, ...) request(paste0(eutils, fn)) |> req_url_query(..., retmode = "json") |>
+    req_retry(max_tries = 5) |> req_timeout(30) |> req_perform() |> resp_body_json()
+  tab <- do.call(rbind, lapply(c("rs3918290", "rs28934578", "rs116855232"), function(rs) {
+    ids <- unlist(get_json("esearch.fcgi", db = "clinvar", term = rs)$esearchresult$idlist)
+    Sys.sleep(0.4)
+    sm <- get_json("esummary.fcgi", db = "clinvar", id = paste(ids, collapse = ","))
+    Sys.sleep(0.4)
+    do.call(rbind, lapply(sm$result$uids, function(u) {
+      r <- sm$result[[u]]
+      data.frame(rs = rs, clinvar_id = u, title = r$title,
+                 classification = r$germline_classification$description,
+                 review = r$germline_classification$review_status)
+    }))
+  }))
+  attr(tab, "date") <- Sys.Date()
+  saveRDS(tab, f("clinvar_s2.rds"))
+}
+
 print(data.frame(file = list.files(dir_s2),
                  MB = round(file.size(list.files(dir_s2, full.names = TRUE)) / 1e6, 2)))

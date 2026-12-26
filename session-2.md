@@ -684,11 +684,13 @@ eutils <- "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 clinvar_lookup <- function(rs) {
   ids <- request(paste0(eutils, "esearch.fcgi")) |>
     req_url_query(db = "clinvar", term = rs, retmode = "json") |>
+    req_retry(max_tries = 3) |> req_timeout(20) |>  # NCBI sometimes fails for a moment: retry
     req_perform() |> resp_body_json()
   ids <- unlist(ids$esearchresult$idlist)
   Sys.sleep(0.4)                                   # stay under 3 requests per second
   sm <- request(paste0(eutils, "esummary.fcgi")) |>
     req_url_query(db = "clinvar", id = paste(ids, collapse = ","), retmode = "json") |>
+    req_retry(max_tries = 3) |> req_timeout(20) |>
     req_perform() |> resp_body_json()
   do.call(rbind, lapply(sm$result$uids, function(u) {
     r <- sm$result[[u]]
@@ -699,7 +701,10 @@ clinvar_lookup <- function(rs) {
 }
 clinvar_tab <- tryCatch(
   do.call(rbind, lapply(c("rs3918290", "rs28934578", "rs116855232"), clinvar_lookup)),
-  error = function(e) { message("ClinVar not reachable: ", conditionMessage(e)); NULL })
+  error = function(e) {
+    message("ClinVar not reachable, so using the offline copy made by data_s2.R: ", conditionMessage(e))
+    readRDS(file.path(s2, "clinvar_s2.rds"))   # same table, saved on the date in attr(, "date")
+  })
 clinvar_tab
 ```
 </details>
