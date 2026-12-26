@@ -6,7 +6,7 @@ pkgs <- c(
   "tidyverse", "survival", "survminer", "gtsummary", "finalfit", "biomaRt",
   "Biostrings", "pwalign", "msa", "ape", "stringr", "ggseqlogo",
   # Session 2: FASTQ, BAM, ranges, VCF, GWAS
-  "ShortRead", "Rqc", "Rbowtie", "Rsamtools", "GenomicAlignments", "pasillaBamSubset",
+  "ShortRead", "Rqc", "Rfastp", "Rbowtie", "Rsamtools", "GenomicAlignments", "pasillaBamSubset",
   "GenomicRanges", "rtracklayer", "VariantAnnotation", "snpStats", "qqman", "HardyWeinberg",
   # Session 3: RNA-seq, enrichment, methylation
   "GEOquery", "DESeq2", "limma", "apeglm", "EnhancedVolcano", "edgeR", "pheatmap",

@@ -12,7 +12,8 @@ date: "`r Sys.Date()`"
 <!--
 How to use this notebook
 1. Open the course folder as an RStudio project (the folder that contains assets/ and r/).
-2. Run  source("r/data_s1.R")  once. It downloads about 1 MB into data/s1/.
+2. Run  source("r/data_s1.R")  once in the Console. It downloads about 1 MB into data/s1/.
+   The notebook lives in r/, so its code reads the data one level up: ../data/s1/...
 3. Work block by block. Each block starts with the PROMPT you give your AI assistant.
    Predict what the code will print, run it, then do the CHECK.
 4. Knit (Ctrl/Cmd + Shift + K) at the end. The HTML is your verification log.
@@ -20,10 +21,6 @@ How to use this notebook
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 7, fig.height = 4.5)
-# Run every chunk from the course folder (the one holding data/ and assets/), whether you
-# knit or run chunks one by one in RStudio, which starts inside r/.
-course_dir <- if (dir.exists("data") || dir.exists("assets")) getwd() else normalizePath("..")
-knitr::opts_knit$set(root.dir = course_dir)
 ```
 
 ```{r packages}
@@ -38,8 +35,8 @@ theme_set(theme_classic())
 ```{r setup-check}
 R.version.string                        # expect R 4.4 or newer
 as.character(packageVersion("Biostrings")) # Bioconductor is installed if this prints a version
-file.exists("assets/data/hodgkin_synthetic.csv")  # TRUE = you are in the course folder
-file.exists("data/s1/sarscov2_NC_045512.2.fasta")  # TRUE = r/data_s1.R has run
+file.exists("../assets/data/hodgkin_synthetic.csv")  # TRUE = you are in the course folder
+file.exists("../data/s1/sarscov2_NC_045512.2.fasta")  # TRUE = r/data_s1.R has run
 ```
 
 # Block 4 · R basics and tidyverse on the Hodgkin cohort (25–55 min)
@@ -67,10 +64,10 @@ ifelse(x > 10, "high", "low")
 ## 4.2 Import the cohort and look before you touch
 
 ```{r import}
-# PROMPT: "Read assets/data/hodgkin_synthetic.csv into a data frame called ds and show its
+# PROMPT: "Read ../assets/data/hodgkin_synthetic.csv into a data frame called ds and show its
 #          dimensions, column types and first rows. Then, using dplyr, keep patients
 #          younger than 10 years and count them."
-ds <- read.csv("assets/data/hodgkin_synthetic.csv")
+ds <- read.csv("../assets/data/hodgkin_synthetic.csv")
 dim(ds)
 str(ds)
 head(ds, 3)
@@ -318,7 +315,7 @@ names(survfit(Surv(efs_months, Event) ~ Stage, data = ds)$strata)
 # PROMPT: "With biomaRt, connect to the Ensembl human genes mart and convert these
 #          Ensembl gene IDs to HGNC symbol, Entrez ID, chromosome, band, start, end,
 #          description, transcript count: ENSG00000122512, ENSG00000076242, ENSG00000119684,
-#          ENSG00000064933. If Ensembl is unreachable, read data/s1/biomart_mmr.rds instead."
+#          ENSG00000064933. If Ensembl is unreachable, read ../data/s1/biomart_mmr.rds instead."
 library(biomaRt)
 # Ensembl can be slow; if it fails we read the answer cached by r/data_s1.R
 ensembl <- tryCatch(useEnsembl(biomart = "genes", dataset = "hsapiens_gene_ensembl"),
@@ -336,7 +333,7 @@ mmr <- if (live) {
                        "chromosome_name", "band", "start_position", "end_position",
                        "transcript_count"),
         values = mmr_ids, mart = ensembl)
-} else readRDS("data/s1/biomart_mmr.rds")
+} else readRDS("../data/s1/biomart_mmr.rds")
 mmr[, c("ensembl_gene_id", "hgnc_symbol", "chromosome_name", "band", "transcript_count")]
 ```
 
@@ -354,7 +351,7 @@ chr20 <- if (live) {
         attributes = c("ensembl_gene_id", "hgnc_symbol", "gene_biotype",
                        "start_position", "end_position"),
         values = "20", mart = ensembl)
-} else readRDS("data/s1/biomart_chr20.rds")
+} else readRDS("../data/s1/biomart_chr20.rds")
 chr20$length <- chr20$end_position - chr20$start_position + 1
 nrow(chr20)                                           # all genes (any biotype)
 sum(chr20$gene_biotype == "protein_coding")           # protein-coding genes only
@@ -368,13 +365,13 @@ head(sort(table(chr20$gene_biotype), decreasing = TRUE), 5)
 ## 9.1 SARS-CoV-2 reference genome
 
 ```{r sars-load}
-# PROMPT: "With Biostrings, read data/s1/sarscov2_NC_045512.2.fasta into a DNAStringSet
+# PROMPT: "With Biostrings, read ../data/s1/sarscov2_NC_045512.2.fasta into a DNAStringSet
 #          and report its length, A/C/G/T counts, GC content, the 16 dinucleotide counts
 #          and the 5 most frequent trinucleotides. Show the reverse complement of the first
 #          30 bases, palindromes with arm length >= 8, and translate the spike gene
 #          (positions 21563-25384)."
 library(Biostrings)
-sars <- readDNAStringSet("data/s1/sarscov2_NC_045512.2.fasta")
+sars <- readDNAStringSet("../data/s1/sarscov2_NC_045512.2.fasta")
 sars
 width(sars)
 alphabetFrequency(sars)[, c("A", "C", "G", "T", "N")]
@@ -404,15 +401,15 @@ subseq(spike, 614, 614)            # D614 (the D614G variant site)
 ## 9.2 TP53: human versus mouse
 
 ```{r tp53-load}
-hs <- readAAStringSet("data/s1/tp53_human_P04637.fasta")[[1]]
-mm <- readAAStringSet("data/s1/tp53_mouse_P02340.fasta")[[1]]
+hs <- readAAStringSet("../data/s1/tp53_human_P04637.fasta")[[1]]
+mm <- readAAStringSet("../data/s1/tp53_mouse_P02340.fasta")[[1]]
 c(human = length(hs), mouse = length(mm))
 subseq(hs, 175, 175)               # R175, a TP53 hotspot
 ```
 
 ```{r tp53-align}
-# PROMPT: "With Biostrings and pwalign, globally align human (data/s1/tp53_human_P04637.fasta)
-#          and mouse (data/s1/tp53_mouse_P02340.fasta) TP53 protein sequences using BLOSUM62
+# PROMPT: "With Biostrings and pwalign, globally align human (../data/s1/tp53_human_P04637.fasta)
+#          and mouse (../data/s1/tp53_mouse_P02340.fasta) TP53 protein sequences using BLOSUM62
 #          (gap opening 10, extension 0.5) and report the score and percent identity, and
 #          print the alignment."
 aln <- pwalign::pairwiseAlignment(hs, mm, substitutionMatrix = "BLOSUM62",
@@ -445,12 +442,12 @@ c(stringr = str_count(sars_chr, "TTT"), Biostrings = countPattern("TTT", g))
 ## 9.4 Multiple alignment and a tree of TP53 orthologs
 
 ```{r msa-tree, fig.height = 4}
-# PROMPT: "Read data/s1/tp53_orthologs.fasta as an AAStringSet, align it with msa
+# PROMPT: "Read ../data/s1/tp53_orthologs.fasta as an AAStringSet, align it with msa
 #          (ClustalOmega), convert the alignment to ape AAbin with msaConvert, compute a
 #          protein distance matrix with ape::dist.aa and draw a neighbour-joining tree
 #          rooted on zebrafish."
 library(msa)
-orth <- readAAStringSet("data/s1/tp53_orthologs.fasta")
+orth <- readAAStringSet("../data/s1/tp53_orthologs.fasta")
 width(orth)
 msa_aln <- msa(orth, method = "ClustalOmega")
 aa <- msaConvert(msa_aln, type = "ape::AAbin")
@@ -469,7 +466,7 @@ plot(ape::root(tree, outgroup = "zebrafish_P79734", resolve.root = TRUE), cex = 
 #          then download the hits as a table (FORMAT_TYPE=Text, ALIGNMENT_VIEW=Tabular).
 #          Add each hit's title with NCBI esummary and plot which part of the query each
 #          hit covers. If NCBI does not answer within 3 minutes, read the saved result
-#          data/s1/blast_mystery.tsv instead."
+#          ../data/s1/blast_mystery.tsv instead."
 library(httr2)
 mystery <- paste0("GGCTCTATGGGTTTCTGAATGTCATCGTCCACTCAGCCACTGGATTTAAGCAGAGTTCAA",
                   "AAGCCCTTCAGCGGCCAGTAGCATCTGACTTTGAGCCTCAGGGTCTGAGTGAAGCCGCTC")
@@ -502,7 +499,7 @@ blast_ncbi <- function(seq, max_wait = 180) {
 
 hits <- tryCatch(blast_ncbi(mystery),
                  error = function(e) { message("Using the saved result: ", conditionMessage(e))
-                                       read.delim("data/s1/blast_mystery.tsv") })
+                                       read.delim("../data/s1/blast_mystery.tsv") })
 
 # Titles for the accession numbers, from NCBI E-utilities
 summ <- request("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi") |>
@@ -526,16 +523,16 @@ ggplot(hits, aes(x = q_start, xend = q_end, y = subject, yend = subject, colour 
 # Block 9b · Motifs: where does p53 bind? (155–165 min)
 
 ```{r motifs, fig.height = 2.5}
-# PROMPT: "Read the JASPAR TP53 count matrix data/s1/MA0106.3_TP53.jaspar. Add a pseudocount
+# PROMPT: "Read the JASPAR TP53 count matrix ../data/s1/MA0106.3_TP53.jaspar. Add a pseudocount
 #          of 1, turn it into a probability matrix and a log2-odds position weight matrix
 #          (background 25% per base), and draw the sequence logo with ggseqlogo. Then scan both
-#          strands of the 12 promoters in data/s1/p53_promoters.fasta (3 kb upstream to 2 kb
+#          strands of the 12 promoters in ../data/s1/p53_promoters.fasta (3 kb upstream to 2 kb
 #          downstream of each TSS) with Biostrings::matchPWM. Keep sites scoring at least 85%
 #          of the way from the worst to the best possible score, and report per gene the number
 #          of sites, the best relative score and its position relative to the TSS."
 library(Biostrings)
 library(ggseqlogo)
-x   <- readLines("data/s1/MA0106.3_TP53.jaspar")[-1]           # line 1 is the header
+x   <- readLines("../data/s1/MA0106.3_TP53.jaspar")[-1]           # line 1 is the header
 pfm <- t(sapply(x, function(l) as.integer(strsplit(trimws(gsub(".*\\[|\\]", "", l)), " +")[[1]])))
 dimnames(pfm) <- list(c("A", "C", "G", "T"), NULL)
 ppm <- prop.table(pfm + 1, 2)            # counts -> probabilities (each column sums to 1)
@@ -543,7 +540,7 @@ pwm <- log2(ppm / 0.25)                  # log-odds: > 0 = more often than chanc
 round(pwm[, 1:6], 2)
 ggseqlogo(ppm) + ggplot2::ggtitle("TP53 binding motif (JASPAR MA0106.3)")
 
-prom <- readDNAStringSet("data/s1/p53_promoters.fasta")
+prom <- readDNAStringSet("../data/s1/p53_promoters.fasta")
 names(prom) <- sub(" .*", "", names(prom))
 lo <- minScore(pwm); hi <- maxScore(pwm)
 scan_one <- function(s, cut = 0.85) {

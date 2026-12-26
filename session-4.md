@@ -212,7 +212,7 @@ names(braf)
 braf[c("modelEntityId", "latestVersion", "sequenceStart", "sequenceEnd",
        "globalMetricValue", "pdbUrl", "paeDocUrl")]
 
-pdb_file <- "data/s4/braf_afdb.pdb"   # = braf$pdbUrl, cached by data_s4.R
+pdb_file <- "../data/s4/braf_afdb.pdb"   # = braf$pdbUrl, cached by data_s4.R
 if (!file.exists(pdb_file))
   request(braf$pdbUrl) |> req_user_agent(ua) |> req_perform(path = pdb_file)
 braf_pdb <- read.pdb(pdb_file)
@@ -317,7 +317,7 @@ show the model in 3D with NGLVieweR, cartoon coloured by B-factor, residue 600 a
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-pae_file <- "data/s4/braf_pae.json"   # = braf$paeDocUrl
+pae_file <- "../data/s4/braf_pae.json"   # = braf$paeDocUrl
 if (!file.exists(pae_file))
   request(braf$paeDocUrl) |> req_user_agent(ua) |> req_perform(path = pae_file)
 pae_json <- fromJSON(pae_file)
@@ -361,7 +361,7 @@ TP53 (UniProt P04637) has 393 residues. Its hotspots — R175, G245, R248, R273,
 Prompt
 
 ```text
-Read the AlphaMissense per-protein table for TP53 (P04637) from data/s4/tp53_alphamissense.csv
+Read the AlphaMissense per-protein table for TP53 (P04637) from ../data/s4/tp53_alphamissense.csv
 (columns protein_variant, am_pathogenicity, am_class), add uniprot_id, and use
 AlphaMissenseR::am_aa_pathogenicity() to get the mean score per residue. Plot mean score by
 residue with ggplot2 and mark residues 175, 245, 248, 273 and 282.
@@ -371,7 +371,7 @@ residue with ggplot2 and mark residues 175, 245, 248, 273 and 282.
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-tp53_am <- readr::read_csv("data/s4/tp53_alphamissense.csv", show_col_types = FALSE) |>
+tp53_am <- readr::read_csv("../data/s4/tp53_alphamissense.csv", show_col_types = FALSE) |>
   mutate(uniprot_id = "P04637")
 nrow(tp53_am); 19 * 393
 count(tp53_am, am_class)
@@ -415,7 +415,7 @@ Count the rows: 19 possible substitutions × 393 residues = **7,467**. Then look
 Prompt
 
 ```text
-Join the TP53 ClinVar table data/s4/tp53_clinvar.csv (columns protein_variant like
+Join the TP53 ClinVar table ../data/s4/tp53_clinvar.csv (columns protein_variant like
 'P04637:R175H', AlphaMissense, label) to the AlphaMissense table by protein variant. Show a
 boxplot of score by ClinVar label and a 2x2 table of am_class (LPath vs LBen, drop Amb)
 against ClinVar label.
@@ -425,7 +425,7 @@ against ClinVar label.
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-tp53_cv <- read.csv("data/s4/tp53_clinvar.csv") |>
+tp53_cv <- read.csv("../data/s4/tp53_clinvar.csv") |>
   mutate(protein_variant = sub("^P04637:", "", protein_variant))
 cv_join <- inner_join(tp53_cv, tp53_am, by = "protein_variant")
 nrow(tp53_cv); nrow(cv_join)

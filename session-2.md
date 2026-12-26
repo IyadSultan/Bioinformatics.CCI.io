@@ -47,7 +47,7 @@ library(qqman)              # Manhattan and QQ plots
 library(ggplot2)
 library(dplyr)
 
-s2   <- file.path("data", "s2")
+s2   <- file.path("../data", "s2")
 work <- file.path(s2, "work")              # everything we create today goes here
 dir.create(work, showWarnings = FALSE)
 raw_r1 <- file.path(s2, "SRR15067740_1.fastq.gz")
@@ -80,14 +80,14 @@ A FASTQ file is the raw output of a sequencer: four lines per read (name, bases,
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using ShortRead, count the reads in data/s2/SRR15067740_1.fastq.gz with countFastq(), then read the 40,000-read subsample data/s2/s2_R1.fastq.gz with readFastq() and show the ID, sequence and quality string of the first read.
+Using ShortRead, count the reads in ../data/s2/SRR15067740_1.fastq.gz with countFastq(), then read the 40,000-read subsample ../data/s2/s2_R1.fastq.gz with readFastq() and show the ID, sequence and quality string of the first read.
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: Using ShortRead, count the reads in data/s2/SRR15067740_1.fastq.gz with countFastq(),
-# then read the 40,000-read subsample data/s2/s2_R1.fastq.gz with readFastq() and show the
+# Prompt: Using ShortRead, count the reads in ../data/s2/SRR15067740_1.fastq.gz with countFastq(),
+# then read the 40,000-read subsample ../data/s2/s2_R1.fastq.gz with readFastq() and show the
 # ID, sequence and quality string of the first read.
 countFastq(raw_r1)
 
@@ -140,42 +140,53 @@ ggplot(per_cycle, aes(cycle, mean_Q)) +
 Do one by hand: `F` is ASCII 70, so Q = 70 − 33 = 37 and P = 10^(−3.7) ≈ 0.0002, about 1 error in 5,000 bases. Compare with the table the code prints.
 </div>
 
-**A3. The `qa()` report** — the ShortRead equivalent of FastQC.
+**A3. A modern QC report with fastp (Rfastp)** — what sequencing labs run today, on both reads at once.
+
+ShortRead also has `qa()` and `report()`, but its report text was written in 2009 for Illumina's Genome Analyzer (it talks about 300 tiles per lane and PhiX control lanes), so we use **fastp** instead, through the Bioconductor package Rfastp. It needs nothing outside R, reads read 1 and read 2 together, finds and cuts adapters by itself, filters bad reads, and writes one interactive HTML report.
 
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using ShortRead, run qa() on data/s2/SRR15067740_1.fastq.gz (type = "fastq"), write the HTML report with report(), and print the read count and the base-call frequencies.
+Using Rfastp, run rfastp() on the paired raw files raw_r1 and raw_r2 (SRR15067740, read 1 and read 2) with the output prefix ../data/s2/work/fastp. Print qcSummary(), draw curvePlot(), and tell me the detected adapters, the insert-size peak and how many reads passed the filters. Where is the HTML report?
 ```
 </div>
-<details markdown="1"><summary>Reference code (tested)</summary>
+<details markdown="1"><summary>Reference code (tested, about 5 seconds)</summary>
 
 ```r
-# Prompt: Using ShortRead, run qa() on data/s2/SRR15067740_1.fastq.gz (type = "fastq"),
-# write the HTML report with report(), and print the read count and the base-call frequencies.
-qa_raw <- qa(raw_r1, type = "fastq")
-qa_raw[["readCounts"]]
-qa_raw[["baseCalls"]]
-rpt <- report(qa_raw, dest = file.path(work, "qa_report"))
-rpt
-if (interactive()) browseURL(rpt)
+# Prompt: Using Rfastp, run rfastp() on the paired raw files raw_r1 and raw_r2 (SRR15067740,
+# read 1 and read 2) with the output prefix ../data/s2/work/fastp. Print qcSummary(), draw
+# curvePlot(), and tell me the detected adapters, the insert-size peak and how many reads
+# passed the filters. Where is the HTML report?
+library(Rfastp)
+fp <- rfastp(read1 = raw_r1, read2 = raw_r2, outputFastq = file.path(work, "fastp"), thread = 1)   # 1 thread = same numbers every run
+qcSummary(fp)                                    # before vs after: reads, Q20/Q30 rates, length, GC
+suppressWarnings(print(curvePlot(fp)))           # quality per position, read 1 and read 2
+fp$adapter_cutting$read1_adapter_sequence        # found without being told the kit
+fp$insert_size$peak                              # typical fragment length (estimated from a sample of pairs)
+fp$filtering_result$passed_filter_reads
+report_html <- file.path(work, "fastp.html")     # the full interactive report
+if (interactive()) browseURL(report_html)
 ```
 </details>
 
-Open `data/s2/work/qa_report/index.html` in a browser. Look at the per-cycle quality and the base-call plots, and the list of over-represented sequences.
+<div class="bx-check" markdown="1">
+**Check yourself**
+
+Open `../data/s2/work/fastp.html` (from the `r/` folder; it is `data/s2/work/fastp.html` in the course folder). You should see 801,552 reads before filtering (400,776 pairs, the same number `countFastq()` gave for read 1), 92.0% of bases at Q30 or above, and 98.6% of reads passing. fastp found the **Nextera adapter** `CTGTCTCTTATACACATCT…` without being told the kit. The insert size (the length of the DNA fragment between the adapters) peaks broadly at about **75–90 bases**; fastp estimates it from a sample of read pairs, so the exact peak moves a little with the number of threads. Either way, most virus fragments are shorter than the 150-base reads, so the sequencer reads past the fragment into the adapter. That is why 440,535 reads had adapter cut and the mean read length falls from 148 to 118. In A5 you trim read 1 by hand with ShortRead: compare your result with fastp's.
+</div>
 
 **A4. Subsample with `FastqSampler`** — real files have millions of reads; you test your code on a random sample.
 
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using ShortRead, draw a random sample of 40,000 reads from data/s2/SRR15067740_1.fastq.gz with FastqSampler() and yield(), with set.seed(123). Report the number of reads and the read-width table.
+Using ShortRead, draw a random sample of 40,000 reads from ../data/s2/SRR15067740_1.fastq.gz with FastqSampler() and yield(), with set.seed(123). Report the number of reads and the read-width table.
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: Using ShortRead, draw a random sample of 40,000 reads from data/s2/SRR15067740_1.fastq.gz
+# Prompt: Using ShortRead, draw a random sample of 40,000 reads from ../data/s2/SRR15067740_1.fastq.gz
 # with FastqSampler() and yield(), with set.seed(123). Report the number of reads and the read-width table.
 set.seed(123)
 sampler <- FastqSampler(raw_r1, n = 40000)
@@ -217,7 +228,7 @@ has_adapter(fq_ai)      # still thousands: the check catches the error
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-For a ShortRead object `fq`, cut every read just before the first match of the adapter (vmatchPattern, max.mismatch = 1), then trim partial adapters at the 3' end with trimLRPatterns, trim low-quality ends (quality <= "5", i.e. Q20) with trimEnds, remove reads with N using clean(), keep reads of at least 30 bases, and write the result to data/s2/work/trimmed_R1.fastq.gz.
+For a ShortRead object `fq`, cut every read just before the first match of the adapter (vmatchPattern, max.mismatch = 1), then trim partial adapters at the 3' end with trimLRPatterns, trim low-quality ends (quality <= "5", i.e. Q20) with trimEnds, remove reads with N using clean(), keep reads of at least 30 bases, and write the result to ../data/s2/work/trimmed_R1.fastq.gz.
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
@@ -226,7 +237,7 @@ For a ShortRead object `fq`, cut every read just before the first match of the a
 # Prompt: For a ShortRead object `fq`, cut every read just before the first match of the adapter
 # (vmatchPattern, max.mismatch = 1), then trim partial adapters at the 3' end with trimLRPatterns,
 # trim low-quality ends (quality <= "5", i.e. Q20) with trimEnds, remove reads with N using clean(),
-# keep reads of at least 30 bases, and write the result to data/s2/work/trimmed_R1.fastq.gz.
+# keep reads of at least 30 bases, and write the result to ../data/s2/work/trimmed_R1.fastq.gz.
 cut_adapter <- function(x) {
   hits  <- vmatchPattern(adapter, sread(x), max.mismatch = 1)
   first <- vapply(startIndex(hits), function(s) if (is.null(s)) NA_integer_ else min(s), 1L)
@@ -291,15 +302,15 @@ Alignment finds where each read came from in the reference genome. The aligner f
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using Rbowtie, build a bowtie index of data/s2/NC_045512.2.fasta in data/s2/work/index with bowtie_build(), then align (a) the raw subsample data/s2/s2_R1.fastq.gz and (b) data/s2/work/trimmed_R1.fastq.gz as single-end reads with bowtie(sam = TRUE, best = TRUE). Print bowtie's alignment summary for both.
+Using Rbowtie, build a bowtie index of ../data/s2/NC_045512.2.fasta in ../data/s2/work/index with bowtie_build(), then align (a) the raw subsample ../data/s2/s2_R1.fastq.gz and (b) ../data/s2/work/trimmed_R1.fastq.gz as single-end reads with bowtie(sam = TRUE, best = TRUE). Print bowtie's alignment summary for both.
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: Using Rbowtie, build a bowtie index of data/s2/NC_045512.2.fasta in data/s2/work/index
-# with bowtie_build(), then align (a) the raw subsample data/s2/s2_R1.fastq.gz and
-# (b) data/s2/work/trimmed_R1.fastq.gz as single-end reads with bowtie(sam = TRUE, best = TRUE).
+# Prompt: Using Rbowtie, build a bowtie index of ../data/s2/NC_045512.2.fasta in ../data/s2/work/index
+# with bowtie_build(), then align (a) the raw subsample ../data/s2/s2_R1.fastq.gz and
+# (b) ../data/s2/work/trimmed_R1.fastq.gz as single-end reads with bowtie(sam = TRUE, best = TRUE).
 # Print bowtie's alignment summary for both.
 idx_dir <- file.path(work, "index")
 invisible(bowtie_build(references = ref, outdir = idx_dir, prefix = "sars2", force = TRUE))
@@ -331,13 +342,13 @@ Look at line 4 of the SAM file: the 11 fixed columns are QNAME, FLAG, RNAME, POS
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using Rsamtools, convert data/s2/work/trimmed.sam to a sorted, indexed BAM with asBam(), then scanBam() the fields flag, strand, pos, cigar, mapq. Show a FLAG table, the top 5 CIGAR strings and a MAPQ table. Decode the FLAG values with bamFlagAsBitMatrix().
+Using Rsamtools, convert ../data/s2/work/trimmed.sam to a sorted, indexed BAM with asBam(), then scanBam() the fields flag, strand, pos, cigar, mapq. Show a FLAG table, the top 5 CIGAR strings and a MAPQ table. Decode the FLAG values with bamFlagAsBitMatrix().
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: Using Rsamtools, convert data/s2/work/trimmed.sam to a sorted, indexed BAM with asBam(),
+# Prompt: Using Rsamtools, convert ../data/s2/work/trimmed.sam to a sorted, indexed BAM with asBam(),
 # then scanBam() the fields flag, strand, pos, cigar, mapq. Show a FLAG table, the top 5 CIGAR strings
 # and a MAPQ table. Decode the FLAG values with bamFlagAsBitMatrix().
 bam <- asBam(sam_trim, destination = file.path(work, "trimmed"), overwrite = TRUE, indexDestination = TRUE)
@@ -359,13 +370,13 @@ Two surprises, both caused by the aligner rather than by the data. Bowtie 1 does
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using GenomicAlignments, read data/s2/work/trimmed.bam with readGAlignments(), compute per-base coverage with coverage(), and plot it along the SARS-CoV-2 genome (log10 y axis) with ggplot2. Shade the spike (S, 21563-25384) and nucleocapsid (N, 28274-29533) genes. Report the mean depth and the percentage of bases with coverage >= 10.
+Using GenomicAlignments, read ../data/s2/work/trimmed.bam with readGAlignments(), compute per-base coverage with coverage(), and plot it along the SARS-CoV-2 genome (log10 y axis) with ggplot2. Shade the spike (S, 21563-25384) and nucleocapsid (N, 28274-29533) genes. Report the mean depth and the percentage of bases with coverage >= 10.
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: Using GenomicAlignments, read data/s2/work/trimmed.bam with readGAlignments(), compute
+# Prompt: Using GenomicAlignments, read ../data/s2/work/trimmed.bam with readGAlignments(), compute
 # per-base coverage with coverage(), and plot it along the SARS-CoV-2 genome (log10 y axis) with ggplot2.
 # Shade the spike (S, 21563-25384) and nucleocapsid (N, 28274-29533) genes. Report the mean depth and
 # the percentage of bases with coverage >= 10.
@@ -396,13 +407,13 @@ Mean depth by hand: total aligned bases ÷ genome length. Run `sum(width(ga)) / 
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using Rbowtie, align data/s2/s2_R1.fastq.gz and data/s2/s2_R2.fastq.gz as a pair (type = "paired", X = 1000) against the same index, convert to BAM with Rsamtools, and show the FLAG table. Decode 99, 147, 83, 163, 77 and 141 into their bits with bamFlagAsBitMatrix().
+Using Rbowtie, align ../data/s2/s2_R1.fastq.gz and ../data/s2/s2_R2.fastq.gz as a pair (type = "paired", X = 1000) against the same index, convert to BAM with Rsamtools, and show the FLAG table. Decode 99, 147, 83, 163, 77 and 141 into their bits with bamFlagAsBitMatrix().
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: Using Rbowtie, align data/s2/s2_R1.fastq.gz and data/s2/s2_R2.fastq.gz as a pair
+# Prompt: Using Rbowtie, align ../data/s2/s2_R1.fastq.gz and ../data/s2/s2_R2.fastq.gz as a pair
 # (type = "paired", X = 1000) against the same index, convert to BAM with Rsamtools, and show the FLAG
 # table. Decode 99, 147, 83, 163, 77 and 141 into their bits with bamFlagAsBitMatrix().
 sam_pe <- file.path(work, "paired.sam")
@@ -471,13 +482,13 @@ A genomic interval is a chromosome, a start, an end and a strand. BED files stor
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using rtracklayer and GenomicRanges, import data/s2/PMS2.bed into a GRanges object `gr`. Show seqnames, start, end, width and strand of the first range, and compare start(gr)[1] with the second column of the raw BED line.
+Using rtracklayer and GenomicRanges, import ../data/s2/PMS2.bed into a GRanges object `gr`. Show seqnames, start, end, width and strand of the first range, and compare start(gr)[1] with the second column of the raw BED line.
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: Using rtracklayer and GenomicRanges, import data/s2/PMS2.bed into a GRanges object `gr`.
+# Prompt: Using rtracklayer and GenomicRanges, import ../data/s2/PMS2.bed into a GRanges object `gr`.
 # Show seqnames, start, end, width and strand of the first range, and compare start(gr)[1]
 # with the second column of the raw BED line.
 gr <- import(file.path(s2, "PMS2.bed"))
@@ -491,13 +502,13 @@ start(gr)[1]                                       # GRanges: 1-based, closed
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-The SNP rs111584000 is on line 1 of data/s2/PMS2_SNP.bed. Build a GRanges for it by hand (a) copying the BED start as is and (b) adding 1 to the BED start. Which one has width 1, and which one matches import()?
+The SNP rs111584000 is on line 1 of ../data/s2/PMS2_SNP.bed. Build a GRanges for it by hand (a) copying the BED start as is and (b) adding 1 to the BED start. Which one has width 1, and which one matches import()?
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: The SNP rs111584000 is on line 1 of data/s2/PMS2_SNP.bed. Build a GRanges for it by hand
+# Prompt: The SNP rs111584000 is on line 1 of ../data/s2/PMS2_SNP.bed. Build a GRanges for it by hand
 # (a) copying the BED start as is and (b) adding 1 to the BED start. Which one has width 1, and which one
 # matches import()?
 snp_line <- strsplit(readLines(file.path(s2, "PMS2_SNP.bed"), n = 1), "\t")[[1]]
@@ -521,7 +532,7 @@ Intra-range methods act on each range alone (`shift`, `flank`, `promoters`, `res
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-With GenomicRanges on `gr` (PMS2 transcripts), show reduce(gr), range(gr), promoters(gr[1]) with 2,000 bp upstream and 200 downstream, flank(gr[1], 2000) and shift(gr[1], 1000). Import data/s2/PMS2_TF.bed as gr_TF and report, for the first 5 SNPs, the nearest TF site and the distance.
+With GenomicRanges on `gr` (PMS2 transcripts), show reduce(gr), range(gr), promoters(gr[1]) with 2,000 bp upstream and 200 downstream, flank(gr[1], 2000) and shift(gr[1], 1000). Import ../data/s2/PMS2_TF.bed as gr_TF and report, for the first 5 SNPs, the nearest TF site and the distance.
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
@@ -529,7 +540,7 @@ With GenomicRanges on `gr` (PMS2 transcripts), show reduce(gr), range(gr), promo
 ```r
 # Prompt: With GenomicRanges on `gr` (PMS2 transcripts), show reduce(gr), range(gr), promoters(gr[1])
 # with 2,000 bp upstream and 200 downstream, flank(gr[1], 2000) and shift(gr[1], 1000).
-# Import data/s2/PMS2_TF.bed as gr_TF and report, for the first 5 SNPs, the nearest TF site and the distance.
+# Import ../data/s2/PMS2_TF.bed as gr_TF and report, for the first 5 SNPs, the nearest TF site and the distance.
 reduce(gr)                      # 61 transcripts collapse into one locus
 range(gr)
 promoters(gr[1], upstream = 2000, downstream = 200)   # minus strand: "upstream" is to the right
@@ -554,14 +565,14 @@ Try it yourself first (one line of code), then compare.
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Using GenomicRanges, count how many SNPs in gr_SNP (data/s2/PMS2_SNP.bed) overlap at least one transcription-factor binding site in gr_TF (data/s2/PMS2_TF.bed). Then list the SNPs and the TFs they hit.
+Using GenomicRanges, count how many SNPs in gr_SNP (../data/s2/PMS2_SNP.bed) overlap at least one transcription-factor binding site in gr_TF (../data/s2/PMS2_TF.bed). Then list the SNPs and the TFs they hit.
 ```
 </div>
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# Prompt: Using GenomicRanges, count how many SNPs in gr_SNP (data/s2/PMS2_SNP.bed) overlap at least one
-# transcription-factor binding site in gr_TF (data/s2/PMS2_TF.bed). Then list the SNPs and the TFs they hit.
+# Prompt: Using GenomicRanges, count how many SNPs in gr_SNP (../data/s2/PMS2_SNP.bed) overlap at least one
+# transcription-factor binding site in gr_TF (../data/s2/PMS2_TF.bed). Then list the SNPs and the TFs they hit.
 hits <- findOverlaps(gr_SNP, gr_TF)
 length(hits)                              # number of SNP-TF PAIRS (the usual AI answer)
 length(unique(queryHits(hits)))           # number of SNPs: the answer to the question

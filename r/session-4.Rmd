@@ -10,7 +10,8 @@ output:
 
 <!--
 How to use this notebook
-1. Run `Rscript r/data_s4.R` once from the repo root (downloads ~3 MB into data/s4/).
+1. Run `Rscript r/data_s4.R` once from the course folder (downloads ~3 MB into data/s4/).
+   The notebook lives in r/, so its code reads the data one level up: ../data/s4/...
 2. For each block: read the prompt, type it into your AI assistant, PREDICT what the
    code will print, run it, then VERIFY with the check described in the comment.
 3. Chunks marked eval=FALSE need a personal API key or a GPU; they are instructor demos.
@@ -19,10 +20,6 @@ How to use this notebook
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
                       fig.width = 8, fig.height = 5)
-# Run every chunk from the course folder (the one holding data/ and assets/), whether you
-# knit or run chunks one by one in RStudio, which starts inside r/.
-course_dir <- if (dir.exists("data") || dir.exists("assets")) getwd() else normalizePath("..")
-knitr::opts_knit$set(root.dir = course_dir)
 ```
 
 ```{r packages}
@@ -164,7 +161,7 @@ c(v4_status = resp_status(v4), version_in_json = braf$latestVersion)
 ```
 
 ```{r b2-plddt}
-pdb_file <- "data/s4/braf_afdb.pdb"   # = braf$pdbUrl, cached by data_s4.R
+pdb_file <- "../data/s4/braf_afdb.pdb"   # = braf$pdbUrl, cached by data_s4.R
 if (!file.exists(pdb_file))
   request(braf$pdbUrl) |> req_user_agent(ua) |> req_perform(path = pdb_file)
 braf_pdb <- read.pdb(pdb_file)
@@ -202,7 +199,7 @@ the predicted aligned error matrix as a heatmap with ggplot2 geom_raster (0 = da
 Check: the matrix must be 766 x 766; its maximum is max_predicted_aligned_error rounded down (the v6 file stores whole Å). -->
 
 ```{r b2-pae, fig.width=6, fig.height=5.5}
-pae_file <- "data/s4/braf_pae.json"   # = braf$paeDocUrl
+pae_file <- "../data/s4/braf_pae.json"   # = braf$paeDocUrl
 if (!file.exists(pae_file))
   request(braf$paeDocUrl) |> req_user_agent(ua) |> req_perform(path = pae_file)
 pae_json <- fromJSON(pae_file)
@@ -238,7 +235,7 @@ residue with ggplot2 and mark residues 175, 245, 248, 273 and 282."
 Check: 19 possible substitutions per residue x 393 residues = 7467 rows. -->
 
 ```{r b3-am}
-tp53_am <- readr::read_csv("data/s4/tp53_alphamissense.csv", show_col_types = FALSE) |>
+tp53_am <- readr::read_csv("../data/s4/tp53_alphamissense.csv", show_col_types = FALSE) |>
   mutate(uniprot_id = "P04637")
 nrow(tp53_am); 19 * 393
 count(tp53_am, am_class)
@@ -281,7 +278,7 @@ against ClinVar label."
 Check: the AlphaMissense score in the ClinVar file must equal am_pathogenicity after the join. -->
 
 ```{r b3-clinvar}
-tp53_cv <- read.csv("data/s4/tp53_clinvar.csv") |>
+tp53_cv <- read.csv("../data/s4/tp53_clinvar.csv") |>
   mutate(protein_variant = sub("^P04637:", "", protein_variant))
 cv_join <- inner_join(tp53_cv, tp53_am, by = "protein_variant")
 nrow(tp53_cv); nrow(cv_join)

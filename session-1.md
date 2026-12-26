@@ -44,8 +44,8 @@ theme_set(theme_classic())
 
 R.version.string                        # expect R 4.4 or newer
 as.character(packageVersion("Biostrings")) # Bioconductor is installed if this prints a version
-file.exists("assets/data/hodgkin_synthetic.csv")  # TRUE = you are in the course folder
-file.exists("data/s1/sarscov2_NC_045512.2.fasta")  # TRUE = r/data_s1.R has run
+file.exists("../assets/data/hodgkin_synthetic.csv")  # TRUE = you are in the course folder
+file.exists("../data/s1/sarscov2_NC_045512.2.fasta")  # TRUE = r/data_s1.R has run
 ```
 </details>
 
@@ -71,7 +71,7 @@ R stores data in objects: a single value, a vector of values, or a data frame wh
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Read assets/data/hodgkin_synthetic.csv into a data frame called ds and show its dimensions, column types and first rows. Then, using dplyr, keep patients younger than 10 years and count them.
+Read ../assets/data/hodgkin_synthetic.csv into a data frame called ds and show its dimensions, column types and first rows. Then, using dplyr, keep patients younger than 10 years and count them.
 ```
 </div>
 
@@ -108,10 +108,10 @@ seq(12, 60, by = 12)
 # ifelse(condition, value if TRUE, value if FALSE) works element by element
 ifelse(x > 10, "high", "low")
 
-# PROMPT: "Read assets/data/hodgkin_synthetic.csv into a data frame called ds and show its
+# PROMPT: "Read ../assets/data/hodgkin_synthetic.csv into a data frame called ds and show its
 #          dimensions, column types and first rows. Then, using dplyr, keep patients
 #          younger than 10 years and count them."
-ds <- read.csv("assets/data/hodgkin_synthetic.csv")
+ds <- read.csv("../assets/data/hodgkin_synthetic.csv")
 dim(ds)
 str(ds)
 head(ds, 3)
@@ -370,7 +370,7 @@ Genes have several names. A gene symbol such as MLH1 is readable but can change;
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-With biomaRt, connect to the Ensembl human genes mart and convert these Ensembl gene IDs to HGNC symbol, Entrez ID, description, chromosome, band, start, end and transcript count: ENSG00000122512, ENSG00000076242, ENSG00000119684, ENSG00000064933. If Ensembl is unreachable, read data/s1/biomart_mmr.rds instead.
+With biomaRt, connect to the Ensembl human genes mart and convert these Ensembl gene IDs to HGNC symbol, Entrez ID, description, chromosome, band, start, end and transcript count: ENSG00000122512, ENSG00000076242, ENSG00000119684, ENSG00000064933. If Ensembl is unreachable, read ../data/s1/biomart_mmr.rds instead.
 ```
 </div>
 
@@ -387,7 +387,7 @@ Challenge: with biomaRt, list all genes on human chromosome 20 with gene_biotype
 # PROMPT: "With biomaRt, connect to the Ensembl human genes mart and convert these
 #          Ensembl gene IDs to HGNC symbol, Entrez ID, chromosome, band, start, end,
 #          description, transcript count: ENSG00000122512, ENSG00000076242, ENSG00000119684,
-#          ENSG00000064933. If Ensembl is unreachable, read data/s1/biomart_mmr.rds instead."
+#          ENSG00000064933. If Ensembl is unreachable, read ../data/s1/biomart_mmr.rds instead."
 library(biomaRt)
 # Ensembl can be slow; if it fails we read the answer cached by r/data_s1.R
 ensembl <- tryCatch(useEnsembl(biomart = "genes", dataset = "hsapiens_gene_ensembl"),
@@ -403,7 +403,7 @@ mmr <- if (live) {
                        "chromosome_name", "band", "start_position", "end_position",
                        "transcript_count"),
         values = mmr_ids, mart = ensembl)
-} else readRDS("data/s1/biomart_mmr.rds")
+} else readRDS("../data/s1/biomart_mmr.rds")
 mmr[, c("ensembl_gene_id", "hgnc_symbol", "chromosome_name", "band", "transcript_count")]
 
 # Which attribute names exist? Search instead of guessing.
@@ -417,7 +417,7 @@ chr20 <- if (live) {
         attributes = c("ensembl_gene_id", "hgnc_symbol", "gene_biotype",
                        "start_position", "end_position"),
         values = "20", mart = ensembl)
-} else readRDS("data/s1/biomart_chr20.rds")
+} else readRDS("../data/s1/biomart_chr20.rds")
 chr20$length <- chr20$end_position - chr20$start_position + 1
 nrow(chr20)                                           # all genes (any biotype)
 sum(chr20$gene_biotype == "protein_coding")           # protein-coding genes only
@@ -444,20 +444,20 @@ Biostrings stores sequences as `DNAStringSet` and `AAStringSet` objects, which a
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-With Biostrings, read data/s1/sarscov2_NC_045512.2.fasta into a DNAStringSet and report its length, A/C/G/T counts, GC content, the 16 dinucleotide counts and the 5 most frequent trinucleotides. Show the reverse complement of the first 30 bases, palindromes with arm length >= 8, and translate the spike gene (positions 21563-25384).
+With Biostrings, read ../data/s1/sarscov2_NC_045512.2.fasta into a DNAStringSet and report its length, A/C/G/T counts, GC content, the 16 dinucleotide counts and the 5 most frequent trinucleotides. Show the reverse complement of the first 30 bases, palindromes with arm length >= 8, and translate the spike gene (positions 21563-25384).
 ```
 </div>
 
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# PROMPT: "With Biostrings, read data/s1/sarscov2_NC_045512.2.fasta into a DNAStringSet
+# PROMPT: "With Biostrings, read ../data/s1/sarscov2_NC_045512.2.fasta into a DNAStringSet
 #          and report its length, A/C/G/T counts, GC content, the 16 dinucleotide counts
 #          and the 5 most frequent trinucleotides. Show the reverse complement of the first
 #          30 bases, palindromes with arm length >= 8, and translate the spike gene
 #          (positions 21563-25384)."
 library(Biostrings)
-sars <- readDNAStringSet("data/s1/sarscov2_NC_045512.2.fasta")
+sars <- readDNAStringSet("../data/s1/sarscov2_NC_045512.2.fasta")
 sars
 width(sars)
 alphabetFrequency(sars)[, c("A", "C", "G", "T", "N")]
@@ -488,20 +488,20 @@ GC by hand from the letter counts: (5492 + 5863)/29903 = **0.380**. The spike pr
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-With Biostrings and pwalign, globally align human (data/s1/tp53_human_P04637.fasta) and mouse (data/s1/tp53_mouse_P02340.fasta) TP53 protein sequences using BLOSUM62 (gap opening 10, extension 0.5) and report the score and percent identity, and print the alignment.
+With Biostrings and pwalign, globally align human (../data/s1/tp53_human_P04637.fasta) and mouse (../data/s1/tp53_mouse_P02340.fasta) TP53 protein sequences using BLOSUM62 (gap opening 10, extension 0.5) and report the score and percent identity, and print the alignment.
 ```
 </div>
 
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-hs <- readAAStringSet("data/s1/tp53_human_P04637.fasta")[[1]]
-mm <- readAAStringSet("data/s1/tp53_mouse_P02340.fasta")[[1]]
+hs <- readAAStringSet("../data/s1/tp53_human_P04637.fasta")[[1]]
+mm <- readAAStringSet("../data/s1/tp53_mouse_P02340.fasta")[[1]]
 c(human = length(hs), mouse = length(mm))
 subseq(hs, 175, 175)               # R175, a TP53 hotspot
 
-# PROMPT: "With Biostrings and pwalign, globally align human (data/s1/tp53_human_P04637.fasta)
-#          and mouse (data/s1/tp53_mouse_P02340.fasta) TP53 protein sequences using BLOSUM62
+# PROMPT: "With Biostrings and pwalign, globally align human (../data/s1/tp53_human_P04637.fasta)
+#          and mouse (../data/s1/tp53_mouse_P02340.fasta) TP53 protein sequences using BLOSUM62
 #          (gap opening 10, extension 0.5) and report the score and percent identity, and
 #          print the alignment."
 aln <- pwalign::pairwiseAlignment(hs, mm, substitutionMatrix = "BLOSUM62",
@@ -553,19 +553,19 @@ stringr finds 709 "TTT" and Biostrings 1,004. Count by hand in `"TTTT"`: stringr
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Read data/s1/tp53_orthologs.fasta as an AAStringSet, align it with the msa package (ClustalOmega), convert the alignment to ape AAbin with msaConvert, compute a protein distance matrix with ape::dist.aa and draw a neighbour-joining tree rooted on zebrafish.
+Read ../data/s1/tp53_orthologs.fasta as an AAStringSet, align it with the msa package (ClustalOmega), convert the alignment to ape AAbin with msaConvert, compute a protein distance matrix with ape::dist.aa and draw a neighbour-joining tree rooted on zebrafish.
 ```
 </div>
 
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# PROMPT: "Read data/s1/tp53_orthologs.fasta as an AAStringSet, align it with msa
+# PROMPT: "Read ../data/s1/tp53_orthologs.fasta as an AAStringSet, align it with msa
 #          (ClustalOmega), convert the alignment to ape AAbin with msaConvert, compute a
 #          protein distance matrix with ape::dist.aa and draw a neighbour-joining tree
 #          rooted on zebrafish."
 library(msa)
-orth <- readAAStringSet("data/s1/tp53_orthologs.fasta")
+orth <- readAAStringSet("../data/s1/tp53_orthologs.fasta")
 width(orth)
 msa_aln <- msa(orth, method = "ClustalOmega")
 aa <- msaConvert(msa_aln, type = "ape::AAbin")
@@ -590,7 +590,7 @@ The query below is a 120-base "mystery" sequence of the kind a molecular lab mig
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-In R with httr2, send this 120-base mystery sequence to NCBI BLAST (blastn, megablast, database refseq_rna, Homo sapiens only) through the URL API: submit with CMD=Put, wait until the status is READY (check no more than every 30 s), then download the hits as a table (FORMAT_TYPE=Text, ALIGNMENT_VIEW=Tabular). Add each hit's title with NCBI esummary and plot which part of the query each hit covers. If NCBI does not answer within 3 minutes, read the saved result data/s1/blast_mystery.tsv instead.
+In R with httr2, send this 120-base mystery sequence to NCBI BLAST (blastn, megablast, database refseq_rna, Homo sapiens only) through the URL API: submit with CMD=Put, wait until the status is READY (check no more than every 30 s), then download the hits as a table (FORMAT_TYPE=Text, ALIGNMENT_VIEW=Tabular). Add each hit's title with NCBI esummary and plot which part of the query each hit covers. If NCBI does not answer within 3 minutes, read the saved result ../data/s1/blast_mystery.tsv instead.
 ```
 </div>
 
@@ -603,7 +603,7 @@ In R with httr2, send this 120-base mystery sequence to NCBI BLAST (blastn, mega
 #          then download the hits as a table (FORMAT_TYPE=Text, ALIGNMENT_VIEW=Tabular).
 #          Add each hit's title with NCBI esummary and plot which part of the query each
 #          hit covers. If NCBI does not answer within 3 minutes, read the saved result
-#          data/s1/blast_mystery.tsv instead."
+#          ../data/s1/blast_mystery.tsv instead."
 library(httr2)
 mystery <- paste0("GGCTCTATGGGTTTCTGAATGTCATCGTCCACTCAGCCACTGGATTTAAGCAGAGTTCAA",
                   "AAGCCCTTCAGCGGCCAGTAGCATCTGACTTTGAGCCTCAGGGTCTGAGTGAAGCCGCTC")
@@ -636,7 +636,7 @@ blast_ncbi <- function(seq, max_wait = 180) {
 
 hits <- tryCatch(blast_ncbi(mystery),
                  error = function(e) { message("Using the saved result: ", conditionMessage(e))
-                                       read.delim("data/s1/blast_mystery.tsv") })
+                                       read.delim("../data/s1/blast_mystery.tsv") })
 
 # Titles for the accession numbers, from NCBI E-utilities
 summ <- request("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi") |>
@@ -678,23 +678,23 @@ We take the TP53 matrix from [JASPAR](https://jaspar.elixir.no/matrix/MA0106.3/)
 <div class="bx-prompt" markdown="1">
 Prompt
 ```text
-Read the JASPAR TP53 count matrix data/s1/MA0106.3_TP53.jaspar. Add a pseudocount of 1, turn it into a probability matrix and a log2-odds position weight matrix (background 25% per base), and draw the sequence logo with ggseqlogo. Then scan both strands of the 12 promoters in data/s1/p53_promoters.fasta (3 kb upstream to 2 kb downstream of each TSS) with Biostrings::matchPWM. Keep sites scoring at least 85% of the way from the worst to the best possible score, and report per gene the number of sites, the best relative score and its position relative to the TSS.
+Read the JASPAR TP53 count matrix ../data/s1/MA0106.3_TP53.jaspar. Add a pseudocount of 1, turn it into a probability matrix and a log2-odds position weight matrix (background 25% per base), and draw the sequence logo with ggseqlogo. Then scan both strands of the 12 promoters in ../data/s1/p53_promoters.fasta (3 kb upstream to 2 kb downstream of each TSS) with Biostrings::matchPWM. Keep sites scoring at least 85% of the way from the worst to the best possible score, and report per gene the number of sites, the best relative score and its position relative to the TSS.
 ```
 </div>
 
 <details markdown="1"><summary>Reference code (tested)</summary>
 
 ```r
-# PROMPT: "Read the JASPAR TP53 count matrix data/s1/MA0106.3_TP53.jaspar. Add a pseudocount
+# PROMPT: "Read the JASPAR TP53 count matrix ../data/s1/MA0106.3_TP53.jaspar. Add a pseudocount
 #          of 1, turn it into a probability matrix and a log2-odds position weight matrix
 #          (background 25% per base), and draw the sequence logo with ggseqlogo. Then scan both
-#          strands of the 12 promoters in data/s1/p53_promoters.fasta (3 kb upstream to 2 kb
+#          strands of the 12 promoters in ../data/s1/p53_promoters.fasta (3 kb upstream to 2 kb
 #          downstream of each TSS) with Biostrings::matchPWM. Keep sites scoring at least 85%
 #          of the way from the worst to the best possible score, and report per gene the number
 #          of sites, the best relative score and its position relative to the TSS."
 library(Biostrings)
 library(ggseqlogo)
-x   <- readLines("data/s1/MA0106.3_TP53.jaspar")[-1]           # line 1 is the header
+x   <- readLines("../data/s1/MA0106.3_TP53.jaspar")[-1]           # line 1 is the header
 pfm <- t(sapply(x, function(l) as.integer(strsplit(trimws(gsub(".*\\[|\\]", "", l)), " +")[[1]])))
 dimnames(pfm) <- list(c("A", "C", "G", "T"), NULL)
 ppm <- prop.table(pfm + 1, 2)            # counts -> probabilities (each column sums to 1)
@@ -702,7 +702,7 @@ pwm <- log2(ppm / 0.25)                  # log-odds: > 0 = more often than chanc
 round(pwm[, 1:6], 2)
 ggseqlogo(ppm) + ggplot2::ggtitle("TP53 binding motif (JASPAR MA0106.3)")
 
-prom <- readDNAStringSet("data/s1/p53_promoters.fasta")
+prom <- readDNAStringSet("../data/s1/p53_promoters.fasta")
 names(prom) <- sub(" .*", "", names(prom))
 lo <- minScore(pwm); hi <- maxScore(pwm)
 scan_one <- function(s, cut = 0.85) {

@@ -62,8 +62,8 @@ library(stringr)
 
 # Online in class. If GEO is unreachable, read the series matrices cached by data_s3.R.
 el <- tryCatch(
-  getGEO("GSE153385", destdir = "data/s3", getGPL = FALSE),
-  error = function(e) lapply(list.files("data/s3", "series_matrix", full.names = TRUE),
+  getGEO("GSE153385", destdir = "../data/s3", getGPL = FALSE),
+  error = function(e) lapply(list.files("../data/s3", "series_matrix", full.names = TRUE),
                              function(f) getGEO(filename = f, getGPL = FALSE)))
 
 class(el)          # a list, one element per sequencing platform
@@ -91,7 +91,7 @@ The GEO titles look like 'H_G110_FAP-Patient_1' but the count-table columns look
 # PROMPT: "The GEO titles look like 'H_G110_FAP-Patient_1' but the count-table columns
 # look like 'H_G110'. Using stringr, make a column `sample` that matches the count table,
 # keep human NORMAL mucosa only, and check that every sample is found in the counts."
-counts_file <- "data/s3/GSE153385_LS.FAP.patient.raw.read.counts.txt.gz"
+counts_file <- "../data/s3/GSE153385_LS.FAP.patient.raw.read.counts.txt.gz"
 raw <- read.delim(counts_file)
 dim(raw)
 head(colnames(raw), 12)
@@ -433,7 +433,7 @@ all_tested <- rownames(res)[!is.na(res$padj)]
 sig_genes  <- rownames(res)[which(res$padj < 0.05 & abs(res$log2FoldChange) > 1)]
 length(sig_genes); length(all_tested)
 
-cache <- readRDS("data/s3/gost_s3.rds")   # offline fallback made by data_s3.R
+cache <- readRDS("../data/s3/gost_s3.rds")   # offline fallback made by data_s3.R
 identical(sort(sig_genes), cache$query)   # TRUE = the cache matches this gene list
 run_gost <- function(genes, bg = NULL) {
   gost(genes, organism = "hsapiens", custom_bg = bg,
@@ -660,7 +660,7 @@ library(limma)
 library(dplyr)
 library(stringr)
 
-gse <- getGEO("GSE32323", destdir = "data/s3", getGPL = FALSE)[[1]]
+gse <- getGEO("GSE32323", destdir = "../data/s3", getGPL = FALSE)[[1]]
 dim(gse)                                 # this time the series matrix HAS values
 ex <- exprs(gse)
 round(quantile(ex, c(0, 0.5, 0.99, 1)), 1)   # max about 15: already log2 (RMA). Do not log again.
@@ -679,7 +679,7 @@ fit <- eBayes(lmFit(x, design_paired))
 summary(decideTests(fit, lfc = 1)[, "tissuecancer"])
 
 # Probe -> gene: Affymetrix rows are probe sets, not genes.
-gpl <- getGEO("GPL570", destdir = "data/s3", AnnotGPL = TRUE)
+gpl <- getGEO("GPL570", destdir = "../data/s3", AnnotGPL = TRUE)
 ann <- Table(gpl)[, c("ID", "Gene symbol")]
 names(ann) <- c("probe", "symbol")
 c(probes = nrow(ann), no_symbol = sum(ann$symbol == ""),

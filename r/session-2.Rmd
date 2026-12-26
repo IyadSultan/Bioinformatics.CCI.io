@@ -10,15 +10,11 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 8, fig.height = 4.5)
-# Run every chunk from the course folder (the one holding data/ and assets/), whether you
-# knit or run chunks one by one in RStudio, which starts inside r/.
-course_dir <- if (dir.exists("data") || dir.exists("assets")) getwd() else normalizePath("..")
-knitr::opts_knit$set(root.dir = course_dir)
 ```
 
 Before you start: run `Rscript r/data_s2.R` once from the course folder. It downloads
-about 65 MB into `data/s2/`. Open this notebook from the course folder (the project root),
-so that paths like `data/s2/...` work.
+about 65 MB into `data/s2/`. The notebook lives in `r/`, so its code reads the data one level up (`../data/s2/...`).
+Run chunks in the notebook or press Knit; code pasted into the Console needs `setwd("r")` first.
 
 The loop for every exercise: **type the prompt → predict the output → run → verify → log any AI error.**
 
@@ -36,13 +32,13 @@ library(qqman)              # Manhattan and QQ plots
 library(ggplot2)
 library(dplyr)
 
-s2   <- file.path("data", "s2")
+s2   <- file.path("../data", "s2")
 work <- file.path(s2, "work")              # everything we create today goes here
 dir.create(work, showWarnings = FALSE)
 raw_r1 <- file.path(s2, "SRR15067740_1.fastq.gz")
 raw_r2 <- file.path(s2, "SRR15067740_2.fastq.gz")
 ref    <- file.path(s2, "NC_045512.2.fasta")
-if (!file.exists(raw_r1)) stop("No data in data/s2/. Run r/data_s2.R once, or download the course zip from the Setup page.")
+if (!file.exists(raw_r1)) stop("No data in ../data/s2/. Run r/data_s2.R once, or download the course zip from the Setup page.")
 ```
 
 # Block 25–50 min — FASTQ quality control with ShortRead
@@ -50,8 +46,8 @@ if (!file.exists(raw_r1)) stop("No data in data/s2/. Run r/data_s2.R once, or do
 ## A1. Count reads and read one record
 
 ```{r fastq-count}
-# Prompt: Using ShortRead, count the reads in data/s2/SRR15067740_1.fastq.gz with countFastq(),
-# then read the 40,000-read subsample data/s2/s2_R1.fastq.gz with readFastq() and show the
+# Prompt: Using ShortRead, count the reads in ../data/s2/SRR15067740_1.fastq.gz with countFastq(),
+# then read the 40,000-read subsample ../data/s2/s2_R1.fastq.gz with readFastq() and show the
 # ID, sequence and quality string of the first read.
 countFastq(raw_r1)
 
@@ -84,23 +80,28 @@ ggplot(per_cycle, aes(cycle, mean_Q)) +
   theme_classic()
 ```
 
-## A3. The ShortRead `qa()` report
+## A3. A modern QC report with fastp (Rfastp)
 
 ```{r qa-report}
-# Prompt: Using ShortRead, run qa() on data/s2/SRR15067740_1.fastq.gz (type = "fastq"),
-# write the HTML report with report(), and print the read count and the base-call frequencies.
-qa_raw <- qa(raw_r1, type = "fastq")
-qa_raw[["readCounts"]]
-qa_raw[["baseCalls"]]
-rpt <- report(qa_raw, dest = file.path(work, "qa_report"))
-rpt
-if (interactive()) browseURL(rpt)
+# Prompt: Using Rfastp, run rfastp() on the paired raw files raw_r1 and raw_r2 (SRR15067740,
+# read 1 and read 2) with the output prefix ../data/s2/work/fastp. Print qcSummary(), draw
+# curvePlot(), and tell me the detected adapters, the insert-size peak and how many reads
+# passed the filters. Where is the HTML report?
+library(Rfastp)
+fp <- rfastp(read1 = raw_r1, read2 = raw_r2, outputFastq = file.path(work, "fastp"), thread = 1)   # 1 thread = same numbers every run
+qcSummary(fp)                                    # before vs after: reads, Q20/Q30 rates, length, GC
+suppressWarnings(print(curvePlot(fp)))           # quality per position, read 1 and read 2
+fp$adapter_cutting$read1_adapter_sequence        # found without being told the kit
+fp$insert_size$peak                              # typical fragment length (estimated from a sample of pairs)
+fp$filtering_result$passed_filter_reads
+report_html <- file.path(work, "fastp.html")     # the full interactive report
+if (interactive()) browseURL(report_html)
 ```
 
 ## A4. Subsample with `FastqSampler`
 
 ```{r fastq-sampler}
-# Prompt: Using ShortRead, draw a random sample of 40,000 reads from data/s2/SRR15067740_1.fastq.gz
+# Prompt: Using ShortRead, draw a random sample of 40,000 reads from ../data/s2/SRR15067740_1.fastq.gz
 # with FastqSampler() and yield(), with set.seed(123). Report the number of reads and the read-width table.
 set.seed(123)
 sampler <- FastqSampler(raw_r1, n = 40000)
@@ -129,7 +130,7 @@ has_adapter(fq_ai)      # still thousands: the check catches the error
 # Prompt: For a ShortRead object `fq`, cut every read just before the first match of the adapter
 # (vmatchPattern, max.mismatch = 1), then trim partial adapters at the 3' end with trimLRPatterns,
 # trim low-quality ends (quality <= "5", i.e. Q20) with trimEnds, remove reads with N using clean(),
-# keep reads of at least 30 bases, and write the result to data/s2/work/trimmed_R1.fastq.gz.
+# keep reads of at least 30 bases, and write the result to ../data/s2/work/trimmed_R1.fastq.gz.
 cut_adapter <- function(x) {
   hits  <- vmatchPattern(adapter, sread(x), max.mismatch = 1)
   first <- vapply(startIndex(hits), function(s) if (is.null(s)) NA_integer_ else min(s), 1L)
@@ -170,9 +171,9 @@ rqcCycleBaseCallsLinePlot(qa_rqc)
 ## B1. Build the index and align with bowtie
 
 ```{r bowtie-align}
-# Prompt: Using Rbowtie, build a bowtie index of data/s2/NC_045512.2.fasta in data/s2/work/index
-# with bowtie_build(), then align (a) the raw subsample data/s2/s2_R1.fastq.gz and
-# (b) data/s2/work/trimmed_R1.fastq.gz as single-end reads with bowtie(sam = TRUE, best = TRUE).
+# Prompt: Using Rbowtie, build a bowtie index of ../data/s2/NC_045512.2.fasta in ../data/s2/work/index
+# with bowtie_build(), then align (a) the raw subsample ../data/s2/s2_R1.fastq.gz and
+# (b) ../data/s2/work/trimmed_R1.fastq.gz as single-end reads with bowtie(sam = TRUE, best = TRUE).
 # Print bowtie's alignment summary for both.
 idx_dir <- file.path(work, "index")
 invisible(bowtie_build(references = ref, outdir = idx_dir, prefix = "sars2", force = TRUE))
@@ -197,7 +198,7 @@ strtrim(readLines(sam_trim, n = 6), 90)
 ## B2. SAM → BAM → index → scanBam
 
 ```{r bam-scan}
-# Prompt: Using Rsamtools, convert data/s2/work/trimmed.sam to a sorted, indexed BAM with asBam(),
+# Prompt: Using Rsamtools, convert ../data/s2/work/trimmed.sam to a sorted, indexed BAM with asBam(),
 # then scanBam() the fields flag, strand, pos, cigar, mapq. Show a FLAG table, the top 5 CIGAR strings
 # and a MAPQ table. Decode the FLAG values with bamFlagAsBitMatrix().
 bam <- asBam(sam_trim, destination = file.path(work, "trimmed"), overwrite = TRUE, indexDestination = TRUE)
@@ -214,7 +215,7 @@ table(aln$mapq, useNA = "ifany")
 ## B3. Coverage along the 30 kb genome
 
 ```{r coverage}
-# Prompt: Using GenomicAlignments, read data/s2/work/trimmed.bam with readGAlignments(), compute
+# Prompt: Using GenomicAlignments, read ../data/s2/work/trimmed.bam with readGAlignments(), compute
 # per-base coverage with coverage(), and plot it along the SARS-CoV-2 genome (log10 y axis) with ggplot2.
 # Shade the spike (S, 21563-25384) and nucleocapsid (N, 28274-29533) genes. Report the mean depth and
 # the percentage of bases with coverage >= 10.
@@ -238,7 +239,7 @@ ggplot(data.frame(pos = seq_along(cov), depth = cov + 1), aes(pos, depth)) +
 ## B4. Paired-end: where FLAG 99/147 comes from
 
 ```{r paired}
-# Prompt: Using Rbowtie, align data/s2/s2_R1.fastq.gz and data/s2/s2_R2.fastq.gz as a pair
+# Prompt: Using Rbowtie, align ../data/s2/s2_R1.fastq.gz and ../data/s2/s2_R2.fastq.gz as a pair
 # (type = "paired", X = 1000) against the same index, convert to BAM with Rsamtools, and show the FLAG
 # table. Decode 99, 147, 83, 163, 77 and 141 into their bits with bamFlagAsBitMatrix().
 sam_pe <- file.path(work, "paired.sam")
@@ -272,7 +273,7 @@ table(pb$mapq, useNA = "ifany")
 ## C1. Import a BED file and the off-by-one rule
 
 ```{r bed-import}
-# Prompt: Using rtracklayer and GenomicRanges, import data/s2/PMS2.bed into a GRanges object `gr`.
+# Prompt: Using rtracklayer and GenomicRanges, import ../data/s2/PMS2.bed into a GRanges object `gr`.
 # Show seqnames, start, end, width and strand of the first range, and compare start(gr)[1]
 # with the second column of the raw BED line.
 gr <- import(file.path(s2, "PMS2.bed"))
@@ -283,7 +284,7 @@ start(gr)[1]                                       # GRanges: 1-based, closed
 ```
 
 ```{r off-by-one}
-# Prompt: The SNP rs111584000 is on line 1 of data/s2/PMS2_SNP.bed. Build a GRanges for it by hand
+# Prompt: The SNP rs111584000 is on line 1 of ../data/s2/PMS2_SNP.bed. Build a GRanges for it by hand
 # (a) copying the BED start as is and (b) adding 1 to the BED start. Which one has width 1, and which one
 # matches import()?
 snp_line <- strsplit(readLines(file.path(s2, "PMS2_SNP.bed"), n = 1), "\t")[[1]]
@@ -300,7 +301,7 @@ gr_SNP[1]
 ```{r range-methods}
 # Prompt: With GenomicRanges on `gr` (PMS2 transcripts), show reduce(gr), range(gr), promoters(gr[1])
 # with 2,000 bp upstream and 200 downstream, flank(gr[1], 2000) and shift(gr[1], 1000).
-# Import data/s2/PMS2_TF.bed as gr_TF and report, for the first 5 SNPs, the nearest TF site and the distance.
+# Import ../data/s2/PMS2_TF.bed as gr_TF and report, for the first 5 SNPs, the nearest TF site and the distance.
 reduce(gr)                      # 61 transcripts collapse into one locus
 range(gr)
 promoters(gr[1], upstream = 2000, downstream = 200)   # minus strand: "upstream" is to the right
@@ -318,8 +319,8 @@ data.frame(snp = gr_SNP$name[queryHits(d)], nearest_TF = gr_TF$name[subjectHits(
 ## C3. PMS2 challenge: how many common SNPs sit inside a TF binding site?
 
 ```{r pms2-challenge}
-# Prompt: Using GenomicRanges, count how many SNPs in gr_SNP (data/s2/PMS2_SNP.bed) overlap at least one
-# transcription-factor binding site in gr_TF (data/s2/PMS2_TF.bed). Then list the SNPs and the TFs they hit.
+# Prompt: Using GenomicRanges, count how many SNPs in gr_SNP (../data/s2/PMS2_SNP.bed) overlap at least one
+# transcription-factor binding site in gr_TF (../data/s2/PMS2_TF.bed). Then list the SNPs and the TFs they hit.
 hits <- findOverlaps(gr_SNP, gr_TF)
 length(hits)                              # number of SNP-TF PAIRS (the usual AI answer)
 length(unique(queryHits(hits)))           # number of SNPs: the answer to the question
